@@ -21,6 +21,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 - Eixos, tooltip e estatísticas do gráfico se adaptam ao período selecionado,
   com rótulos de mês/ano em 1A e 5A.
 
+### Corrigido
+
+- Deploys em domínio customizado agora usam o Worker de histórico de produção,
+  em vez do Worker local.
+
 ## 2026-11-28
 
 ### Adicionado

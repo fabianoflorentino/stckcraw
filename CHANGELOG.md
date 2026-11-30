@@ -21,6 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Chart axes, tooltips and summary stats adapt to the selected period, with
   month/year labels for 1Y and 5Y.
 
+### Fixed
+
+- Custom-domain deployments now use the production history Worker instead of
+  the local one.
+
 ## 2026-11-28
 
 ### Added

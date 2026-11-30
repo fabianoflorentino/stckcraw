@@ -167,6 +167,9 @@ confirm the page, banner, stale warning and cached data still work.
   jobs pass. The Cloudflare step is intentionally `continue-on-error`.
 - Changes under `cloudflare/src/` still need a manual `npx wrangler deploy`
   inside `cloudflare/`; the dashboard workflow only deploys the static site.
+- `/history` and `/quote` use the local Worker only on local/private hosts or
+  port 8000; production hosts (GitHub Pages, workers.dev and custom domains)
+  use the deployed Worker.
 
 ## References
 

@@ -1,12 +1,22 @@
 const DATA_URL = "data/latest.json";
 const SNAPSHOT_FALLBACK_URL = "https://stckcraw-dispatch.fabianoflorentino.workers.dev/snapshot";
-const IS_DEPLOYED = window.location.hostname.endsWith(".github.io") || window.location.hostname.endsWith(".workers.dev");
-const HISTORY_URL = IS_DEPLOYED
-  ? "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history"
-  : "http://localhost:8787/history";
-const QUOTE_URL = IS_DEPLOYED
-  ? "https://stckcraw-dispatch.fabianoflorentino.workers.dev/quote"
-  : "http://localhost:8787/quote";
+const hostname = window.location.hostname;
+const isLocalHost = hostname === "localhost"
+  || hostname === "127.0.0.1"
+  || hostname === "0.0.0.0"
+  || hostname === "::1"
+  || hostname === "[::1]"
+  || hostname.endsWith(".local")
+  || /^10\./.test(hostname)
+  || /^192\.168\./.test(hostname)
+  || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname);
+const IS_LOCAL = isLocalHost || window.location.port === "8000";
+const HISTORY_URL = IS_LOCAL
+  ? "http://localhost:8787/history"
+  : "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history";
+const QUOTE_URL = IS_LOCAL
+  ? "http://localhost:8787/quote"
+  : "https://stckcraw-dispatch.fabianoflorentino.workers.dev/quote";
 const SEARCH_URL = "https://brapi.dev/api/quote/list";
 const SEARCH_TIMEOUT_MS = 350;
 const SEARCH_LIMIT = 12;
