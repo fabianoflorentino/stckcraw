@@ -13,7 +13,7 @@ flowchart LR
 
 O Worker **não gera dados**: ele apenas chama a API do GitHub para iniciar o workflow. O workflow continua sendo o responsável por consultar a brapi e publicar o Pages.
 
-Ele também expõe um proxy público de histórico (`/history?symbol=PETR4`) usado pela busca do site para carregar o gráfico de ativos fora do top 10. O endpoint consulta o Yahoo Spark, valida o ticker, adiciona `.SA` e usa cache de borda.
+Ele também expõe um proxy público de histórico (`/history?symbol=PETR4`) usado pela busca do site e pelo seletor de períodos do gráfico. O endpoint consulta o Yahoo Chart (v8), valida o ticker, adiciona `.SA` para ativos, aceita `kind=index` para índices, resolve o intervalo por `range` e usa cache de borda.
 
 ## Dois Workers, papéis diferentes
 
@@ -110,12 +110,17 @@ curl "http://localhost:8787/__scheduled?cron=5,35+13-20+*+*+2-6"
 Com o Worker rodando localmente (`npx wrangler dev --port 8787`), teste:
 
 ```bash
-curl "http://localhost:8787/history?symbol=PETR4"
+curl "http://localhost:8787/history?symbol=PETR4&range=6mo"
+curl "http://localhost:8787/history?symbol=%5EBVSP&range=5y&kind=index"
 ```
 
-Resposta: `{"symbol":"PETR4","points":[{"date":"...","close":50.71}, ...]}`.
+Resposta: `{"symbol":"PETR4","kind":"asset","range":"6mo","interval":"1d","points":[{"date":"...","close":50.71}, ...]}`.
+
+Períodos aceitos: `1mo`, `6mo`, `ytd`, `1y` e `5y`. O Worker define o intervalo (`1d` para até 1 ano e `1wk` para 5 anos) e responde `400` para ticker ou período inválido.
 
 O site em `localhost:8000` usa automaticamente `http://localhost:8787/history`; no domínio de produção ele usa `https://stckcraw-dispatch.fabianoflorentino.workers.dev/history` (o Worker precisa ser deployado com essa rota).
+
+Mudanças em `/history` exigem `npx wrangler deploy` dentro de `cloudflare/`; o workflow do dashboard publica apenas o site estático.
 
 ### Cotação sob demanda
 

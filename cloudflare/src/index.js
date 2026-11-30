@@ -1,5 +1,14 @@
 const GITHUB_API = "https://api.github.com";
 const SNAPSHOT_URL = "https://fabianoflorentino.github.io/stckcraw/data/latest.json";
+const HISTORY_RANGES = new Map([
+  ["1mo", "1d"],
+  ["6mo", "1d"],
+  ["ytd", "1d"],
+  ["1y", "1d"],
+  ["5y", "1wk"],
+]);
+const ASSET_SYMBOL = /^[A-Z0-9]{4,12}$/;
+const INDEX_SYMBOL = /^[A-Z0-9^.=\-]{1,24}$/;
 
 export default {
   async scheduled(controller, env, _ctx) {
@@ -79,13 +88,21 @@ async function snapshot() {
 }
 
 async function history(url) {
+  const kind = url.searchParams.get("kind") === "index" ? "index" : "asset";
   const symbol = (url.searchParams.get("symbol") || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,12}$/.test(symbol)) {
+  const range = url.searchParams.get("range") || "1mo";
+  const interval = HISTORY_RANGES.get(range);
+  const validSymbol = kind === "index" ? INDEX_SYMBOL.test(symbol) : ASSET_SYMBOL.test(symbol);
+
+  if (!validSymbol) {
     return jsonError("invalid symbol", 400);
+  }
+  if (!interval) {
+    return jsonError("invalid range", 400);
   }
 
   const cache = typeof caches !== "undefined" ? caches.default : null;
-  const cacheKey = new Request(`https://stckcraw-history/${symbol}`, { method: "GET" });
+  const cacheKey = new Request(`https://stckcraw-history/${kind}/${encodeURIComponent(symbol)}/${range}`, { method: "GET" });
   if (cache) {
     try {
       const cached = await cache.match(cacheKey);
@@ -97,10 +114,11 @@ async function history(url) {
     }
   }
 
-  const target = new URL("https://query1.finance.yahoo.com/v7/finance/spark");
-  target.searchParams.set("symbols", `${symbol}.SA`);
-  target.searchParams.set("range", "1mo");
-  target.searchParams.set("interval", "1d");
+  const yahooSymbol = kind === "index" ? symbol : `${symbol}.SA`;
+  const target = new URL(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooSymbol)}`);
+  target.searchParams.set("range", range);
+  target.searchParams.set("interval", interval);
+  target.searchParams.set("includePrePost", "false");
 
   let response;
   try {
@@ -120,11 +138,10 @@ async function history(url) {
   }
 
   const payload = await response.json().catch(() => null);
-  const result = payload?.spark?.result?.[0];
-  const series = result?.response?.[0];
-  const timestamps = Array.isArray(series?.timestamp) ? series.timestamp : [];
-  const closes = Array.isArray(series?.indicators?.quote?.[0]?.close)
-    ? series.indicators.quote[0].close
+  const result = payload?.chart?.result?.[0];
+  const timestamps = Array.isArray(result?.timestamp) ? result.timestamp : [];
+  const closes = Array.isArray(result?.indicators?.quote?.[0]?.close)
+    ? result.indicators.quote[0].close
     : [];
   const points = historyPoints(timestamps, closes);
 
@@ -132,7 +149,7 @@ async function history(url) {
     return jsonError("history unavailable", 404);
   }
 
-  const output = new Response(JSON.stringify({ symbol, points }), {
+  const output = new Response(JSON.stringify({ symbol, kind, range, interval, points }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "access-control-allow-origin": "*",

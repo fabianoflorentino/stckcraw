@@ -317,6 +317,9 @@ O dashboard prioriza simplicidade operacional. O modo CSV mantém a fonte InfoMo
 - **Cron com timezone explícito:** `America/Sao_Paulo` evita conversão manual de horário de verão e deixa a intenção legível.
 - **Feriado da B3 sem calendário fixo:** o timestamp do Ibovespa (`^BVSP`) indica o último pregão; se for de um dia UTC anterior ao `generatedAt`, o snapshot marca `b3Closed` e a UI avisa. Não é necessário manter uma lista de feriados.
 - **Fallback no navegador:** o site não depende exclusivamente do scheduler do GitHub; se o snapshot envelhecer, a própria página busca a brapi.
+- **Offline/PWA:** o service worker mantém o shell e o `latest.json` em cache. O snapshot é network-first; o último snapshot renderizado também vai para `localStorage` (até 7 dias), cobrindo recargas sem rede.
+- **Períodos do gráfico:** o snapshot mantém 1 mês para o carregamento inicial; 6M/YTD/1A/5A são buscados sob demanda no Worker `/history`, com cache por símbolo+período e 5A em candles semanais.
+- **Tabelas no mobile:** as colunas `#` e do ativo ficam fixas durante o scroll horizontal, mantendo o contexto do ticker.
 - **Cloudflare Worker opcional:** um cron independente do GitHub chama `workflow_dispatch`; é a alternativa para manter o snapshot estático confiável sem depender do scheduler do GitHub.
 
 ## 12. Limitações e próximos passos
@@ -330,6 +333,9 @@ O dashboard prioriza simplicidade operacional. O modo CSV mantém a fonte InfoMo
 - O preço e a variação da tabela vêm da brapi; o histórico do gráfico vem da Yahoo, então pode haver pequenas diferenças de fechamento/ajuste.
 - A leitura interativa do gráfico interpola os fechamentos diários; o valor entre dois pontos não representa uma cotação intradiária.
 - Feriados da B3 são detectados pelo `b3AsOf` do Ibovespa: o site mantém o último pregão e mostra o aviso, mas o workflow continua rodando para atualizar os índices que abriram.
+- O service worker exige HTTPS/localhost e uma primeira visita online para preencher o cache.
+- Dados offline podem estar desatualizados; o status marca snapshots com mais de 35 min.
+- Períodos acima de 1 mês exigem conexão com o Worker; o modo offline mantém o gráfico de 1 mês do snapshot.
 - O scheduler do GitHub é best effort; um gatilho externo via `workflow_dispatch` é o fallback.
 
 Possíveis evoluções:

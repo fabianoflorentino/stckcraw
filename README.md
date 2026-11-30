@@ -18,10 +18,12 @@ Crawler em Go que gera um dashboard estático com as **10 maiores altas e baixas
 - **PT-BR e EN-US:** PT-BR é o padrão; o seletor no hero ativa o inglês, salva a preferência no navegador e formata valores/datas no locale escolhido.
 - **Busca de ativos:** busca por ticker ou nome em toda a B3; o resultado pode ser favoritado e abre o mesmo modal de gráfico, carregando o histórico sob demanda para ativos fora do top 10.
 - **Carteira:** watchlist e posições com quantidade e preço médio, resultado em R$ e %, peso de cada ativo, export/import JSON e link compartilhável. A estrela nas tabelas, na busca e no gráfico adiciona ativos à watchlist. Tudo fica no `localStorage`, sem conta ou servidor.
-- **Gráficos diários:** cada índice em destaque e cada ativo das tabelas traz um mini gráfico; clique na linha (ou no mini gráfico) para abrir o histórico diário do último mês, com mínimo, máximo e variação do período. No gráfico expandido, uma linha de referência acompanha o cursor e mostra data, valor e variação no ponto.
+- **Gráficos:** cada índice em destaque e cada ativo das tabelas traz um mini gráfico; no gráfico expandido, alterne entre 1M, 6M, YTD, 1A e 5A, com mínimo, máximo, variação do período e linha de referência que mostra data, valor e variação no ponto.
 - **Feriados da B3:** o snapshot marca `b3Closed` pelo horário do Ibovespa; quando a B3 não abre, o site mostra o último pregão e mantém os índices que operaram.
 - **Altas e Baixas:** uma aba para cada direção, com top 10 por variação do dia.
 - **Cards colapsáveis:** o cabeçalho inteiro do card recolhe/expande, com estado salvo no `localStorage`.
+- **Tabelas no mobile:** as colunas `#` e do ativo ficam fixas ao rolar horizontalmente; na carteira, o ativo também fica fixo.
+- **Offline/PWA:** service worker com cache do app e do último snapshot, aviso de conexão e instalação pelo navegador.
 - **Seção de projeto:** carrossel responsivo com os principais recursos do dashboard, com setas, swipe e teclado.
 - **Voltar ao topo:** botão flutuante com scroll suave.
 - **Atualização automática:** o site verifica o snapshot a cada 5 minutos; o workflow tenta gerar um novo a cada 30. Se o snapshot estiver velho ou ausente, o navegador consulta a brapi diretamente.
@@ -91,6 +93,7 @@ Resumo dos pacotes:
 │   ├── index.html           # dashboard
 │   ├── style.css
 │   ├── app.js
+│   ├── sw.js                # service worker offline
 │   └── architecture.md      # documentação de arquitetura
 ├── cloudflare/              # cron dispatcher + site estático opcional
 ├── docker/entrypoint.sh     # loop de atualização local
@@ -303,8 +306,8 @@ O import faz união por ticker: ativos novos entram como watchlist ou posição;
 | Índices | Ibovespa (`^BVSP`), Nasdaq (`^IXIC`), Euro Stoxx 50 (`^STOXX50E`) e Shanghai (`000001.SS`) |
 | Cotações rápidas | Dólar (`BRL=X`), Euro (`EURBRL=X`), Ouro (`GC=F`), Brent (`BZ=F`), Bitcoin (`BTC-USD`) e S&P 500 (`^GSPC`) |
 | Horário dos índices | cada card mostra a última cotação no fuso da bolsa |
-| Gráficos | fechamentos diários de 1 mês para índices e ativos, em SVG nativo e sem biblioteca externa, com linha de referência interativa |
-| Histórico dos ativos | Yahoo Spark em lotes de até 20 símbolos `.SA`; ativos sem série ficam sem gráfico |
+| Gráficos | histórico de preços em 1M/6M/YTD/1A/5A, em SVG nativo e sem biblioteca externa, com linha de referência interativa; 5A usa candles semanais |
+| Histórico dos ativos | snapshot com 1 mês; períodos maiores via Worker `/history?range=...`; ativos sem série ficam sem gráfico |
 | Preço vs. gráfico | preço/variação da tabela vêm da brapi; os fechamentos do gráfico vêm da Yahoo, então pequenas diferenças são esperadas; entre dois pontos a linha é interpolada |
 | Ordenação | variação percentual do dia |
 | Volume | aproximado (`preço × quantidade`) |
@@ -312,9 +315,11 @@ O import faz união por ticker: ativos novos entram como watchlist ou posição;
 | Tickers fracionários | descartados |
 | Feriados B3 | o workflow roda, marca `b3Closed` e mantém o último pregão da B3; os índices abertos seguem atualizando |
 | Rate limit brapi | 20 req/min; usamos 12 por execução |
-| Fallback do navegador | consulta a brapi quando o snapshot tem mais de 35 min |
+| Fallback do navegador | consulta a brapi quando o snapshot tem mais de 35 min; offline usa o último snapshot em `localStorage` |
 | Fallback de índices | a Yahoo não expõe CORS; o navegador mantém os índices do último snapshot |
-| Busca | brapi `/quote/list?search=...`, sem token; histórico do ativo via Worker `/history` |
+| Busca | brapi `/quote/list?search=...`, sem token; histórico por período via Worker `/history` |
+| Tabelas no mobile | colunas `#` e do ativo fixas; a carteira mantém o ativo fixo |
+| Offline/PWA | service worker com cache do shell e do snapshot; o status avisa quando os dados estão desatualizados |
 | Yahoo `429` | o crawler usa o último snapshot bom do espelho Cloudflare, em vez de gravar `error` |
 
 ## Qualidade
@@ -323,6 +328,7 @@ O import faz união por ticker: ativos novos entram como watchlist ou posição;
 go test -race ./...
 golangci-lint run ./...
 node --check docs/app.js
+node --check docs/sw.js
 ```
 
 O workflow executa `go test ./...` antes de publicar. O lint local usa o `.golangci.yml` do repositório.

@@ -6,6 +6,38 @@ as entradas são agrupadas pela data em que a mudança entrou.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## 2026-11-29
+
+### Adicionado
+
+- Seletor de período do gráfico com 1M, 6M, YTD, 1A e 5A para índices e ativos;
+  períodos maiores são carregados sob demanda no Worker, e 5A usa candles
+  semanais.
+- O endpoint de histórico do Worker agora aceita `range` e `kind=index`, resolve
+  o intervalo da Yahoo por período e cacheia cada faixa separadamente.
+
+### Alterado
+
+- Eixos, tooltip e estatísticas do gráfico se adaptam ao período selecionado,
+  com rótulos de mês/ano em 1A e 5A.
+
+## 2026-11-28
+
+### Adicionado
+
+- Colunas `#` e do ativo fixas nas tabelas do mobile, mantendo o ticker visível
+  enquanto as demais métricas rolam horizontalmente.
+- Modo offline instalável: service worker com cache do app e do último snapshot,
+  banner de conexão e instalação pelo navegador.
+
+### Alterado
+
+- A linha de status agora avisa quando o snapshot está desatualizado, e recargas
+  offline reutilizam o último snapshot renderizado do `localStorage`.
+- O hero agora usa uma introdução mais curta com chips de recursos, o status de
+  atualização virou um pill compacto com detalhes no hover, e os toasts não
+  cobrem mais o conteúdo central.
+
 ## 2026-11-23
 
 ### Adicionado

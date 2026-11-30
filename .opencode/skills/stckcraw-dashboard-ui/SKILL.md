@@ -23,6 +23,8 @@ validation; load the relevant Go skills when touching Go code.
 - Keep the snapshot contract stable unless the Go side is changed and tested.
 - Every user-facing string must exist in both `pt-BR` and `en-US` in
   `docs/i18n.js`.
+- When changing a cached asset, bump its `?v=` query in `docs/index.html` and
+  the `CACHE` version in `docs/sw.js`.
 - Do not leave one locale, one viewport or one input method behind.
 - Never commit only part of the release ritual: changelog, docs and validation
   are part of the feature.
@@ -35,6 +37,7 @@ validation; load the relevant Go skills when touching Go code.
 | `docs/index.html` | static shell, dialogs, forms, project carousel |
 | `docs/style.css` | layout, responsive rules, chart and interaction styles |
 | `docs/i18n.js` | `pt-BR` and `en-US` dictionaries |
+| `docs/sw.js` | service worker: shell cache, snapshot network-first and offline fallback |
 | `docs/architecture.md` | architecture, decisions, limitations |
 | `README.md` | feature list, technical summary and commands |
 | `CHANGELOG.md` | English changelog, Keep a Changelog format |
@@ -74,6 +77,13 @@ validation; load the relevant Go skills when touching Go code.
   typography and positioning stay in CSS.
 - Validate edge behavior: first/last point, flat series, short series, narrow
   screens, and pointer leaving the plot area.
+- Period tabs are `1M`, `6M`, `YTD`, `1Y`, `5Y`. `1M` comes from the snapshot;
+  the others use Worker `/history` with `range` and `kind=index` for indices.
+- 5Y uses weekly candles. Axes for 1Y/5Y use month/year; tooltips keep the full
+  date. Cache fetched periods per chart+period in `chartHistoryCache`.
+- The period selector is a persistent segmented control with a sliding gradient
+  knob, mirroring the language switch. Reuse `chartPeriodBarEl` across renders;
+  animate the chart body with `chart-body-in` instead of rebuilding the dialog.
 
 ## Carousel conventions
 
@@ -82,6 +92,27 @@ validation; load the relevant Go skills when touching Go code.
   keep the card count divisible by 3, 2 and 1 when adding cards.
 - Navigation is previous/next only: no autoplay and no pagination dots.
 - Touch, keyboard, `aria-controls` and `prefers-reduced-motion` must work.
+
+## PWA and offline
+
+- `docs/sw.js` caches the app shell and uses network-first for
+  `data/latest.json` and navigations; static assets are stale-while-revalidate.
+- The last rendered snapshot is mirrored in `localStorage` under
+  `stckcraw:snapshot`, so an offline reload keeps the freshest data seen.
+- `initConnectionState` shows the offline banner from `navigator.onLine` and
+  service worker messages; keep `offlineBanner` and `statusStale` in both
+  locales.
+- After changing cached assets, bump `CACHE` and the `?v=` queries. Test with
+  a normal online load followed by DevTools/CDP offline emulation.
+
+## Visual conventions
+
+- Keep the hero intro short; use the feature chips for secondary value props.
+- The update status is a compact pill. Put the exact timestamp, B3 state and
+  stale reason in the pill `title` and `aria-label`.
+- Toasts live bottom-left on desktop and above the safe area on mobile; do not
+  place them over the central cards.
+- Keep micro labels at `0.72rem` or larger with readable muted contrast.
 
 ## Release ritual
 
@@ -106,6 +137,7 @@ Run from the repository root:
 
 ```bash
 node --check docs/app.js
+node --check docs/sw.js
 git diff --check
 go test ./...            # when Go, data or workflow behavior changed
 golangci-lint run ./...  # when Go code changed
@@ -121,6 +153,8 @@ For interactive UI, verify in a real browser: open a chart, hover the plot,
 check the tooltip at the left/right edges, resize to a phone width, try touch,
 and confirm the interaction disappears on pointer leave. Headless Chrome with
 the DevTools Protocol works well for repeatable screenshots and assertions.
+For PWA changes, load once online, switch the network offline, reload and
+confirm the page, banner, stale warning and cached data still work.
 
 ## Commit and deploy
 
@@ -131,6 +165,8 @@ the DevTools Protocol works well for repeatable screenshots and assertions.
 - Pushing to `main` triggers the `dashboard` workflow. Watch the run with
   `gh run watch <run-id> --exit-status` and confirm both `update` and `deploy`
   jobs pass. The Cloudflare step is intentionally `continue-on-error`.
+- Changes under `cloudflare/src/` still need a manual `npx wrangler deploy`
+  inside `cloudflare/`; the dashboard workflow only deploys the static site.
 
 ## References
 

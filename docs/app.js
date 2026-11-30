@@ -1,20 +1,31 @@
 const DATA_URL = "data/latest.json";
 const SNAPSHOT_FALLBACK_URL = "https://stckcraw-dispatch.fabianoflorentino.workers.dev/snapshot";
-const HISTORY_URL = ["localhost", "127.0.0.1"].includes(window.location.hostname)
-  ? "http://localhost:8787/history"
-  : "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history";
-const QUOTE_URL = ["localhost", "127.0.0.1"].includes(window.location.hostname)
-  ? "http://localhost:8787/quote"
-  : "https://stckcraw-dispatch.fabianoflorentino.workers.dev/quote";
+const IS_DEPLOYED = window.location.hostname.endsWith(".github.io") || window.location.hostname.endsWith(".workers.dev");
+const HISTORY_URL = IS_DEPLOYED
+  ? "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history"
+  : "http://localhost:8787/history";
+const QUOTE_URL = IS_DEPLOYED
+  ? "https://stckcraw-dispatch.fabianoflorentino.workers.dev/quote"
+  : "http://localhost:8787/quote";
 const SEARCH_URL = "https://brapi.dev/api/quote/list";
 const SEARCH_TIMEOUT_MS = 350;
 const SEARCH_LIMIT = 12;
 const REFRESH_MS = 5 * 60 * 1000;
 const SNAPSHOT_MAX_AGE_MS = 35 * 60 * 1000;
+const DEFAULT_CHART_PERIOD = "1mo";
+const CHART_PERIODS = [
+  { key: "1mo", labelKey: "chartPeriod1M" },
+  { key: "6mo", labelKey: "chartPeriod6M" },
+  { key: "ytd", labelKey: "chartPeriodYTD" },
+  { key: "1y", labelKey: "chartPeriod1Y" },
+  { key: "5y", labelKey: "chartPeriod5Y" },
+];
 const STABLE_CHANGE_THRESHOLD = 0.1;
 const WALLET_KEY = "stckcraw:wallet";
 const MODE_KEY = "stckcraw:mode";
 const LANG_KEY = "stckcraw:lang";
+const SNAPSHOT_CACHE_KEY = "stckcraw:snapshot";
+const SNAPSHOT_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const I18N = window.STCKCRAWL_I18N || { "pt-BR": {} };
 const WALLET_QUOTE_MS = 5 * 60 * 1000;
 const WALLET_SYMBOL_PATTERN = /^[A-Z0-9]{4,12}$/;
@@ -31,6 +42,7 @@ const groupsEl = document.getElementById("groups");
 const highlightsEl = document.getElementById("highlights");
 const indicesEl = document.getElementById("indices");
 const statusEl = document.getElementById("status");
+const offlineBannerEl = document.getElementById("offline-banner");
 const refreshEl = document.getElementById("refresh");
 const toastEl = document.getElementById("toast");
 const backToTopEl = document.getElementById("back-to-top");
@@ -231,11 +243,18 @@ function setLanguage(lang) {
 }
 
 let loading = false;
+let serviceWorkerOffline = false;
 let lastSnapshot = null;
 let toastTimer = null;
 let activeMode = "highs";
 let activeChartKey = null;
 let activeChartData = null;
+let activeChartPeriod = DEFAULT_CHART_PERIOD;
+let activeChartHistory = null;
+let activeChartLoading = false;
+let activeChartError = "";
+let chartPeriodBarEl = null;
+const chartHistoryCache = new Map();
 let lastChartTrigger = null;
 let chartCloseTimer = null;
 let chartCloseHandler = null;
@@ -378,9 +397,37 @@ function formatIndexChartDate(value, timezone, withYear = false) {
   }
 }
 
-function indexChartPoints(index) {
-  const history = Array.isArray(index.history) ? index.history : [];
-  return history
+function formatChartAxisDate(value, timezone, period) {
+  if (period !== "5y" && period !== "1y") {
+    return formatIndexChartDate(value, timezone);
+  }
+
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  try {
+    return new Intl.DateTimeFormat(currentLocale, {
+      timeZone: timezone || "America/Sao_Paulo",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+  } catch {
+    return date.toLocaleDateString(currentLocale, { month: "short", year: "numeric" });
+  }
+}
+
+function formatChartHoverDate(value, timezone, period) {
+  if (period === "5y" || period === "1y") {
+    return formatIndexChartDate(value, timezone, true);
+  }
+  return formatIndexChartDate(value, timezone);
+}
+
+function indexChartPoints(index, history = index.history) {
+  const source = Array.isArray(history) ? history : [];
+  return source
     .map((point) => ({
       date: new Date(point.date),
       close: Number(point.close),
@@ -441,7 +488,7 @@ function buildSparkline(points, tone) {
   return `<svg class="index-spark-svg ${tone}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="spark-area" d="${area}"/><path class="spark-line" d="${line}"/></svg>`;
 }
 
-function buildIndexChart(points, index, change) {
+function buildIndexChart(points, index, change, period = DEFAULT_CHART_PERIOD) {
   const width = CHART_WIDTH;
   const height = CHART_HEIGHT;
   const padding = CHART_PADDING;
@@ -470,7 +517,7 @@ function buildIndexChart(points, index, change) {
       : pointIndex === points.length - 1
         ? "end"
         : "middle";
-    return `<text class="chart-axis-label chart-date-label" x="${scale.x(pointIndex).toFixed(2)}" y="${(height - 14).toFixed(2)}" text-anchor="${anchor}">${escapeHTML(formatIndexChartDate(points[pointIndex].date, index.timezone))}</text>`;
+    return `<text class="chart-axis-label chart-date-label" x="${scale.x(pointIndex).toFixed(2)}" y="${(height - 14).toFixed(2)}" text-anchor="${anchor}">${escapeHTML(formatChartAxisDate(points[pointIndex].date, index.timezone, period))}</text>`;
   });
 
   const lastIndex = points.length - 1;
@@ -483,7 +530,7 @@ function buildIndexChart(points, index, change) {
   return `<svg class="index-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHTML(title)}"><title>${escapeHTML(title)}</title>${grid.join("")}<path class="chart-area ${tone}" d="${area}"/><path class="chart-line ${tone}" d="${line}"/><circle class="chart-dot ${tone}" cx="${lastX.toFixed(2)}" cy="${lastY.toFixed(2)}" r="5"/>${dateLabels.join("")}</svg>`;
 }
 
-function setupChartHover(canvas, points, index) {
+function setupChartHover(canvas, points, index, period = DEFAULT_CHART_PERIOD) {
   const svg = canvas.querySelector(".index-chart-svg");
   if (!svg || points.length < 2) {
     return;
@@ -558,7 +605,7 @@ function setupChartHover(canvas, points, index) {
     dot.style.left = `${dotX}px`;
     dot.style.top = `${dotY}px`;
 
-    dateEl.textContent = formatIndexChartDate(nearest.date, index.timezone);
+    dateEl.textContent = formatChartHoverDate(nearest.date, index.timezone, period);
     valueEl.textContent = formatPoints(close);
     changeEl.textContent = formatPercent(change);
     changeEl.className = `chart-hover-change ${tone}`;
@@ -609,14 +656,82 @@ function chartStat(label, value, tone = "neutral") {
   return stat;
 }
 
+function getChartPeriodBar() {
+  if (chartPeriodBarEl) {
+    return chartPeriodBarEl;
+  }
+
+  const bar = document.createElement("div");
+  bar.className = "chart-periods";
+  bar.setAttribute("role", "group");
+
+  const knob = document.createElement("span");
+  knob.className = "chart-period-knob";
+  knob.setAttribute("aria-hidden", "true");
+  bar.appendChild(knob);
+
+  for (const item of CHART_PERIODS) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chart-period";
+    button.dataset.period = item.key;
+    button.addEventListener("click", () => {
+      void selectChartPeriod(item.key);
+    });
+    bar.appendChild(button);
+  }
+
+  chartPeriodBarEl = bar;
+  return bar;
+}
+
+function updateChartPeriodBar() {
+  const bar = getChartPeriodBar();
+  bar.setAttribute("aria-label", t("chartPeriodsAria"));
+  bar.dataset.activePeriod = activeChartPeriod;
+
+  for (const item of CHART_PERIODS) {
+    const button = bar.querySelector(`.chart-period[data-period="${item.key}"]`);
+    if (!button) {
+      continue;
+    }
+    button.textContent = t(item.labelKey);
+    button.setAttribute("aria-pressed", String(item.key === activeChartPeriod));
+  }
+
+  return bar;
+}
+
 function renderChart(index) {
   if (!chartDialogEl) {
     return;
   }
 
   activeChartData = index;
-  const points = indexChartPoints(index);
+  const history = Array.isArray(activeChartHistory) ? activeChartHistory : index.history;
+  const points = indexChartPoints(index, history);
   const hadFocus = chartDialogEl.contains(document.activeElement);
+  const focusedPeriod = document.activeElement?.classList?.contains("chart-period")
+    ? document.activeElement.dataset.period
+    : "";
+  const restoreFocus = () => {
+    const periodButton = focusedPeriod
+      ? chartDialogEl.querySelector(`.chart-period[data-period="${activeChartPeriod}"]`)
+      : null;
+    if (periodButton) {
+      periodButton.focus();
+    } else if (hadFocus) {
+      chartDialogEl.querySelector(".chart-close")?.focus();
+    }
+  };
+  const mountContent = () => {
+    const periodBar = getChartPeriodBar();
+    head.after(periodBar);
+    chartDialogEl.replaceChildren(content);
+    void periodBar.offsetWidth;
+    updateChartPeriodBar();
+    restoreFocus();
+  };
   const content = document.createElement("div");
   content.className = "chart-dialog-content";
 
@@ -677,31 +792,31 @@ function renderChart(index) {
   head.append(titleWrap, actions);
   content.appendChild(head);
 
-  if (index.loading) {
+  if (activeChartLoading) {
     const loading = document.createElement("p");
     loading.className = "chart-empty chart-loading";
     loading.textContent = t("chartLoading");
-    content.appendChild(loading);
-    chartDialogEl.replaceChildren(content);
-    if (hadFocus) {
-      chartDialogEl.querySelector(".chart-close")?.focus();
-    }
+    const body = document.createElement("div");
+    body.className = "chart-body";
+    body.appendChild(loading);
+    content.appendChild(body);
+    mountContent();
     return;
   }
 
   if (points.length < 2) {
     const empty = document.createElement("p");
     empty.className = "chart-empty";
-    empty.textContent = index.error
-      ? t("chartDataUnavailable", { error: index.error })
-      : index.historyError
-        ? t("chartHistoryUnavailable", { error: index.historyError })
+    empty.textContent = activeChartError
+      ? t("chartHistoryUnavailable", { error: activeChartError })
+      : index.error
+        ? t("chartDataUnavailable", { error: index.error })
         : t("chartNoHistory");
-    content.appendChild(empty);
-    chartDialogEl.replaceChildren(content);
-    if (hadFocus) {
-      chartDialogEl.querySelector(".chart-close")?.focus();
-    }
+    const body = document.createElement("div");
+    body.className = "chart-body";
+    body.appendChild(empty);
+    content.appendChild(body);
+    mountContent();
     return;
   }
 
@@ -720,18 +835,18 @@ function renderChart(index) {
 
   const canvas = document.createElement("div");
   canvas.className = "chart-canvas";
-  canvas.innerHTML = buildIndexChart(points, index, change);
-  setupChartHover(canvas, points, index);
+  canvas.innerHTML = buildIndexChart(points, index, change, activeChartPeriod);
+  setupChartHover(canvas, points, index, activeChartPeriod);
 
   const note = document.createElement("p");
   note.className = "chart-note";
-  note.textContent = t("chartNote", { date: formatIndexChartDate(lastPoint.date, index.timezone, true) });
+  note.textContent = t(activeChartPeriod === "5y" ? "chartNoteWeekly" : "chartNote", { date: formatIndexChartDate(lastPoint.date, index.timezone, true) });
 
-  content.append(summary, canvas, note);
-  chartDialogEl.replaceChildren(content);
-  if (hadFocus) {
-    chartDialogEl.querySelector(".chart-close")?.focus();
-  }
+  const body = document.createElement("div");
+  body.className = "chart-body";
+  body.append(summary, canvas, note);
+  content.appendChild(body);
+  mountContent();
 }
 
 function clearChartCloseAnimation() {
@@ -787,9 +902,65 @@ function openChart(chart, trigger) {
   }
 
   activeChartKey = chart.key || chart.symbol || "";
+  activeChartData = chart;
+  activeChartPeriod = DEFAULT_CHART_PERIOD;
+  activeChartHistory = Array.isArray(chart.history) ? chart.history : [];
+  activeChartLoading = false;
+  activeChartError = "";
   lastChartTrigger = trigger || null;
   renderChart(chart);
   showChartModal();
+}
+
+async function selectChartPeriod(period) {
+  if (!activeChartData || !CHART_PERIODS.some((item) => item.key === period)) {
+    return;
+  }
+  if (period === activeChartPeriod) {
+    return;
+  }
+
+  const chartKey = activeChartKey;
+  activeChartPeriod = period;
+  activeChartError = "";
+
+  if (period === DEFAULT_CHART_PERIOD) {
+    activeChartHistory = Array.isArray(activeChartData.history) ? activeChartData.history : [];
+    activeChartLoading = false;
+    renderChart(activeChartData);
+    return;
+  }
+
+  const cacheKey = `${chartKey}|${period}`;
+  const cached = chartHistoryCache.get(cacheKey);
+  if (cached) {
+    activeChartHistory = cached;
+    activeChartLoading = false;
+    renderChart(activeChartData);
+    return;
+  }
+
+  activeChartHistory = [];
+  activeChartLoading = true;
+  renderChart(activeChartData);
+
+  try {
+    const history = await fetchChartHistory(activeChartData, period);
+    if (activeChartKey !== chartKey || activeChartPeriod !== period) {
+      return;
+    }
+    chartHistoryCache.set(cacheKey, history);
+    activeChartHistory = history;
+    activeChartLoading = false;
+    renderChart(activeChartData);
+  } catch (error) {
+    if (activeChartKey !== chartKey || activeChartPeriod !== period) {
+      return;
+    }
+    activeChartLoading = false;
+    activeChartError = error.message;
+    renderChart(activeChartData);
+  }
 }
 
 function closeChart() {
@@ -898,8 +1069,23 @@ function findSnapshotHistory(symbol) {
   return null;
 }
 
-async function fetchAssetHistory(symbol) {
-  const response = await fetch(`${HISTORY_URL}?symbol=${encodeURIComponent(symbol)}`, {
+async function fetchChartHistory(chart, period) {
+  const key = String(chart.key || "");
+  const isIndex = !key.startsWith("asset:");
+  const symbol = isIndex ? chart.symbol : key.slice("asset:".length);
+  if (!symbol) {
+    throw new Error(t("chartNoHistory"));
+  }
+
+  const params = new URLSearchParams({
+    symbol,
+    range: period,
+  });
+  if (isIndex) {
+    params.set("kind", "index");
+  }
+
+  const response = await fetch(`${HISTORY_URL}?${params}`, {
     cache: "no-store",
     headers: { Accept: "application/json" },
   });
@@ -930,20 +1116,29 @@ async function openSearchAsset(item, trigger) {
   }
 
   activeChartKey = chart.key;
+  activeChartData = chart;
+  activeChartPeriod = DEFAULT_CHART_PERIOD;
+  activeChartHistory = [];
+  activeChartLoading = true;
+  activeChartError = "";
   lastChartTrigger = trigger || null;
-  renderChart({ ...chart, loading: true });
+  renderChart(chart);
   showChartModal();
 
   try {
-    const history = await fetchAssetHistory(item.symbol);
+    const history = await fetchChartHistory(chart, DEFAULT_CHART_PERIOD);
     if (activeChartKey !== chart.key) {
       return;
     }
     chart.history = history;
+    activeChartHistory = history;
+    activeChartLoading = false;
     renderChart(chart);
   } catch (error) {
     if (activeChartKey === chart.key) {
-      renderChart({ ...chart, historyError: error.message });
+      activeChartLoading = false;
+      activeChartError = error.message;
+      renderChart(chart);
     }
   }
 }
@@ -1179,14 +1374,27 @@ function showToast(message, tone) {
 function updateStatus(snapshot) {
   const generated = snapshot.generatedAt;
   const relative = relativeTime(generated);
-  let text = t("statusUpdated", { time: formatDate(generated) });
+  const stale = isSnapshotStale(snapshot);
+  let full = t("statusUpdated", { time: formatDate(generated) });
   if (relative) {
-    text += ` · ${relative}`;
+    full += ` · ${relative}`;
   }
   if (snapshot.b3Closed && snapshot.b3AsOf) {
-    text += t("statusB3Closed", { date: formatB3SessionDate(snapshot.b3AsOf) });
+    full += t("statusB3Closed", { date: formatB3SessionDate(snapshot.b3AsOf) });
   }
-  statusEl.textContent = text;
+  if (stale) {
+    full += ` · ${t("statusStale")}`;
+  }
+
+  let short = t("statusUpdatedShort", { relative: relative || formatDate(generated) });
+  if (stale) {
+    short += ` · ${t("statusStaleShort")}`;
+  }
+
+  statusEl.textContent = short;
+  statusEl.title = full;
+  statusEl.setAttribute("aria-label", full);
+  statusEl.classList.toggle("stale", stale);
   statusEl.classList.remove("error");
 }
 
@@ -1478,14 +1686,27 @@ function findChartRecord(key) {
 }
 
 function refreshActiveChart() {
-  if (!chartDialogEl?.open || !activeChartKey) {
+  if (!chartDialogEl?.open || !activeChartKey || !activeChartData) {
     return;
   }
 
   const chart = findChartRecord(activeChartKey);
-  if (chart) {
-    renderChart(chart);
+  if (!chart) {
+    return;
   }
+
+  activeChartData = {
+    ...activeChartData,
+    price: chart.price,
+    change: chart.change,
+    history: chart.history,
+  };
+
+  if (activeChartPeriod === DEFAULT_CHART_PERIOD) {
+    activeChartHistory = Array.isArray(chart.history) ? chart.history : [];
+  }
+
+  renderChart(activeChartData);
 }
 
 function buildTable(items) {
@@ -1495,7 +1716,7 @@ function buildTable(items) {
   );
 
   const table = document.createElement("table");
-  table.className = "group-table";
+  table.className = "group-table asset-table";
 
   const thead = document.createElement("thead");
   thead.innerHTML = `
@@ -2500,18 +2721,31 @@ function openWalletChart(entry, trigger) {
     return;
   }
 
-  openChart({ ...chart, loading: true }, trigger);
-  fetchAssetHistory(entry.symbol)
+  activeChartKey = chart.key;
+  activeChartData = chart;
+  activeChartPeriod = DEFAULT_CHART_PERIOD;
+  activeChartHistory = [];
+  activeChartLoading = true;
+  activeChartError = "";
+  lastChartTrigger = trigger || null;
+  renderChart(chart);
+  showChartModal();
+
+  fetchChartHistory(chart, DEFAULT_CHART_PERIOD)
     .then((history) => {
       if (activeChartKey !== chart.key) {
         return;
       }
       chart.history = history;
+      activeChartHistory = history;
+      activeChartLoading = false;
       renderChart(chart);
     })
     .catch((error) => {
       if (activeChartKey === chart.key) {
-        renderChart({ ...chart, historyError: error.message });
+        activeChartLoading = false;
+        activeChartError = error.message;
+        renderChart(chart);
       }
     });
 }
@@ -2888,6 +3122,7 @@ function setMode(mode) {
 
 function render(snapshot) {
   lastSnapshot = snapshot;
+  saveCachedSnapshot(snapshot);
   renderIndices(snapshot.indices || []);
   renderActiveGroups();
   updateStatus(snapshot);
@@ -2902,6 +3137,50 @@ function isSnapshotStale(snapshot) {
   return Date.now() - generated > SNAPSHOT_MAX_AGE_MS;
 }
 
+function snapshotTime(snapshot) {
+  const time = new Date(snapshot?.generatedAt).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+function loadCachedSnapshot() {
+  try {
+    const raw = window.localStorage.getItem(SNAPSHOT_CACHE_KEY);
+    if (!raw) {
+      return null;
+    }
+
+    const cached = JSON.parse(raw);
+    const savedAt = Number(cached?.savedAt);
+    if (
+      !cached?.snapshot
+      || !Number.isFinite(savedAt)
+      || Date.now() - savedAt > SNAPSHOT_CACHE_MAX_AGE_MS
+      || !Number.isFinite(new Date(cached.snapshot.generatedAt).getTime())
+    ) {
+      return null;
+    }
+
+    return cached.snapshot;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedSnapshot(snapshot) {
+  if (!snapshot || !Array.isArray(snapshot.groups)) {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(SNAPSHOT_CACHE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      snapshot,
+    }));
+  } catch {
+    // localStorage can be unavailable or full.
+  }
+}
+
 async function fetchSnapshotURL(url) {
   const response = await fetch(`${url}?t=${Date.now()}`, {
     cache: "no-store",
@@ -2914,35 +3193,32 @@ async function fetchSnapshotURL(url) {
 }
 
 async function fetchSnapshot() {
-  let local = null;
+  let best = loadCachedSnapshot();
 
   try {
-    local = await fetchSnapshotURL(DATA_URL);
+    const local = await fetchSnapshotURL(DATA_URL);
+    if (local && (!best || snapshotTime(local) >= snapshotTime(best))) {
+      best = local;
+    }
   } catch {
-    local = null;
+    // Fall through to the cached or proxied snapshot.
   }
 
-  if (local && !isSnapshotStale(local)) {
-    return local;
+  if (best && !isSnapshotStale(best)) {
+    return best;
   }
 
   try {
     const proxied = await fetchSnapshotURL(SNAPSHOT_FALLBACK_URL);
-    if (!local) {
-      return proxied;
-    }
-
-    const localTime = new Date(local.generatedAt).getTime();
-    const proxiedTime = new Date(proxied.generatedAt).getTime();
-    if (Number.isFinite(proxiedTime) && (!Number.isFinite(localTime) || proxiedTime > localTime)) {
-      return proxied;
+    if (proxied && (!best || snapshotTime(proxied) > snapshotTime(best))) {
+      best = proxied;
     }
   } catch {
-    // keep the local snapshot; the caller falls back to live brapi if needed
+    // Keep the best snapshot available so far.
   }
 
-  if (local) {
-    return local;
+  if (best) {
+    return best;
   }
 
   throw new Error(t("snapshotUnavailable"));
@@ -3095,7 +3371,9 @@ async function load({ manual = false, forceLive = false } = {}) {
 
   setLoading(true);
   statusEl.textContent = manual || forceLive ? t("statusFetching") : t("statusLoading");
-  statusEl.classList.remove("error");
+  statusEl.removeAttribute("title");
+  statusEl.removeAttribute("aria-label");
+  statusEl.classList.remove("error", "stale");
 
   try {
     let snapshot = null;
@@ -3133,6 +3411,9 @@ async function load({ manual = false, forceLive = false } = {}) {
     }
   } catch (error) {
     statusEl.textContent = t("statusLoadError", { error: error.message });
+    statusEl.title = statusEl.textContent;
+    statusEl.setAttribute("aria-label", statusEl.textContent);
+    statusEl.classList.remove("stale");
     statusEl.classList.add("error");
     showToast(t("toastUpdateFailed", { error: error.message }), "error");
 
@@ -3254,6 +3535,10 @@ if (chartDialogEl) {
     const closedKey = activeChartKey;
     activeChartKey = null;
     activeChartData = null;
+    activeChartPeriod = DEFAULT_CHART_PERIOD;
+    activeChartHistory = null;
+    activeChartLoading = false;
+    activeChartError = "";
 
     const trigger = lastChartTrigger?.isConnected
       ? lastChartTrigger
@@ -3363,6 +3648,53 @@ function initFeatureCarousel() {
   }
 
   refresh();
+}
+
+function updateConnectionState() {
+  const offline = navigator.onLine === false || serviceWorkerOffline;
+  if (offlineBannerEl) {
+    offlineBannerEl.hidden = !offline;
+  }
+}
+
+function initConnectionState() {
+  updateConnectionState();
+
+  window.addEventListener("online", () => {
+    serviceWorkerOffline = false;
+    updateConnectionState();
+  });
+  window.addEventListener("offline", updateConnectionState);
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      const type = event.data?.type;
+      if (type === "stckcraw:offline") {
+        serviceWorkerOffline = true;
+        updateConnectionState();
+      } else if (type === "stckcraw:online") {
+        serviceWorkerOffline = false;
+        updateConnectionState();
+      }
+    });
+  }
+}
+
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) {
+    return;
+  }
+
+  const isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  if (window.location.protocol !== "https:" && !isLocal) {
+    return;
+  }
+
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      // The dashboard keeps working without the service worker.
+    });
+  });
 }
 
 function initReveal() {
@@ -3756,4 +4088,6 @@ initReveal();
 initFeatureCarousel();
 initMarketParticles();
 initMarketBackdrop();
+initConnectionState();
+registerServiceWorker();
 void load();

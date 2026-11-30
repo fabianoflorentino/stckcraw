@@ -6,6 +6,38 @@ so entries are grouped by the date the change landed.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-11-29
+
+### Added
+
+- Chart period selector with 1M, 6M, YTD, 1Y and 5Y ranges for indices and
+  assets; longer ranges load on demand from the Worker while 5Y uses weekly
+  candles.
+- Worker history endpoint now accepts `range` and `kind=index`, resolves the
+  Yahoo interval per range and caches each period separately.
+
+### Changed
+
+- Chart axes, tooltips and summary stats adapt to the selected period, with
+  month/year labels for 1Y and 5Y.
+
+## 2026-11-28
+
+### Added
+
+- Sticky `#` and asset columns on mobile tables, keeping the ticker visible
+  while the remaining metrics scroll horizontally.
+- Installable offline mode: a service worker caches the app shell and the last
+  snapshot, with an offline banner and browser install support.
+
+### Changed
+
+- The status line now flags stale snapshots, and offline reloads reuse the last
+  rendered snapshot from `localStorage`.
+- The hero now uses a shorter intro with feature chips, the update status is a
+  compact pill with full details on hover, and toasts no longer cover the
+  central content.
+
 ## 2026-11-23
 
 ### Added
