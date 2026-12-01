@@ -321,11 +321,13 @@ O dashboard prioriza simplicidade operacional. O modo CSV mantém a fonte InfoMo
 - **Cron com timezone explícito:** `America/Sao_Paulo` evita conversão manual de horário de verão e deixa a intenção legível.
 - **Feriado da B3 sem calendário fixo:** o timestamp do Ibovespa (`^BVSP`) indica o último pregão; se for de um dia UTC anterior ao `generatedAt`, o snapshot marca `b3Closed` e a UI avisa. Não é necessário manter uma lista de feriados.
 - **Fallback no navegador:** o site não depende exclusivamente do scheduler do GitHub; se o snapshot envelhecer, a própria página busca a brapi.
+- **Fallback no navegador:** a busca live atualiza os grupos B3, mas preserva o último Small caps e a última lista de cripto do snapshot anterior para essas seções não desaparecerem em atrasos do scheduler.
 - **Offline/PWA:** o service worker mantém o shell e o `latest.json` em cache. O snapshot é network-first; o último snapshot renderizado também vai para `localStorage` (até 7 dias), cobrindo recargas sem rede.
 - **Períodos do gráfico:** o snapshot mantém 1 mês para o carregamento inicial; 6M/YTD/1A/5A são buscados sob demanda no Worker `/history`, com cache por símbolo+período e 5A em candles semanais.
 - **Tabelas no mobile:** as colunas `#` e do ativo ficam fixas durante o scroll horizontal, mantendo o contexto do ticker.
 - **Small caps:** um request extra ordenado por `market_cap_basic` (limite 1000) alimenta um recorte de R$ 50 mi a R$ 5 bi, exibido como sétimo grupo e reaproveitando histórico, gráfico e favoritos.
 - **Cripto:** lista curada no Go (BTC, ETH, SOL, XRP, ADA, DOGE, AVAX, LINK) via Yahoo, exibida em cards separados; o gráfico usa o Worker como `kind=index` e os preços ficam em USD.
+- **Cripto na carteira:** favoritos/posições mantêm `currency: USD`; a tabela mostra valores em USD e o resumo converte para BRL usando a cotação do dólar (`BRL=X`) do snapshot.
 - **Cloudflare Worker opcional:** um cron independente do GitHub chama `workflow_dispatch`; é a alternativa para manter o snapshot estático confiável sem depender do scheduler do GitHub.
 
 ## 12. Limitações e próximos passos
@@ -344,6 +346,7 @@ O dashboard prioriza simplicidade operacional. O modo CSV mantém a fonte InfoMo
 - Períodos acima de 1 mês exigem conexão com o Worker; o modo offline mantém o gráfico de 1 mês do snapshot.
 - O grupo Small caps depende do limite de 1000 itens do brapi e de um recorte fixo de market cap (R$ 50 mi–R$ 5 bi); empresas fora da faixa não entram.
 - A seção Cripto é uma lista fixa, não um ranking dinâmico por market cap; para top N automático seria necessário outra fonte, como CoinGecko.
+- A conversão dos totais da carteira para BRL depende da cotação do dólar no snapshot; sem ela, os totais ficam indisponíveis.
 - O scheduler do GitHub é best effort; um gatilho externo via `workflow_dispatch` é o fallback.
 
 Possíveis evoluções:

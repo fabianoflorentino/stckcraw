@@ -18,6 +18,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   bilhões de market cap, ordenadas pela variação do dia.
 - Cards de cripto para BTC, ETH, SOL, XRP, ADA, DOGE, AVAX e LINK, com preço,
   variação, sparkline e gráfico por período.
+- Favoritos de cripto na carteira, com preços/posições em USD e totais em BRL
+  convertidos pela cotação dólar do snapshot.
 
 ### Alterado
 
@@ -32,6 +34,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 - O histórico dos ativos agora usa o Worker como fallback quando o Yahoo Spark
   é rate-limitado, evitando snapshots sem sparklines e gráficos de ativos.
+- O fallback live no navegador agora mantém os últimos dados de Small caps e
+  cripto, para essas seções não sumirem quando o snapshot está velho.
 
 ## 2026-11-29
 

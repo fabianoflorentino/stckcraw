@@ -86,6 +86,9 @@ validation; load the relevant Go skills when touching Go code.
   animate the chart body with `chart-body-in` instead of rebuilding the dialog.
 - The `small` group is the Small caps bucket: an extra brapi request sorted by
   `market_cap_basic`, filtered to R$ 50 mi–R$ 5 bi, with label from `groupSmallCaps`.
+- Wallet stars also work in the crypto chart modal (not on the cards). Crypto
+  entries carry `currency: USD`; row values stay in USD and summary totals are
+  converted to BRL with the snapshot `dolar` quote.
 - Crypto uses `marketindex.DefaultCrypto()` (fixed BTC/ETH/SOL/XRP/ADA/DOGE/AVAX/LINK list)
   rendered as index cards with `formatQuotePrice`; keys are `crypto-*` and history
   fetches go through the Worker as `kind=index` with the Yahoo symbol.
@@ -186,6 +189,8 @@ confirm the page, banner, stale warning and cached data still work.
 - The hourly `healthcheck` workflow probes Worker `/health`, `/history`,
   snapshot asset histories, crypto cards and the public site; update it when
   endpoints or domains change.
+- The browser live fallback preserves the previous Small caps group and crypto
+  array; keep that behavior when adding new data sources.
 
 ## References
 

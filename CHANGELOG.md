@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   R$ 5 billion in market cap and ranked by daily change.
 - Crypto cards for BTC, ETH, SOL, XRP, ADA, DOGE, AVAX and LINK, with price,
   change, sparkline and period charts.
+- Crypto favorites in the wallet, with USD prices/positions and BRL totals
+  converted from the snapshot USD/BRL quote.
 
 ### Changed
 
@@ -29,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Asset history fetches fall back to the Worker when Yahoo Spark is rate-limited,
   preventing snapshots without sparklines and asset charts.
+- The browser live fallback now carries the last Small caps and crypto data, so
+  those sections no longer disappear when the snapshot is stale.
 
 ## 2026-11-29
 

@@ -41,6 +41,7 @@ const SNAPSHOT_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const I18N = window.STCKCRAWL_I18N || { "pt-BR": {} };
 const WALLET_QUOTE_MS = 5 * 60 * 1000;
 const WALLET_SYMBOL_PATTERN = /^[A-Z0-9]{4,12}$/;
+const CRYPTO_SYMBOL_PATTERN = /^[A-Z0-9]{2,12}-USD$/;
 
 const LIVE_GROUPS = [
   { key: "acoes", label: "Ações", type: "stock", subType: "stock" },
@@ -90,6 +91,7 @@ const walletEditTitleEl = document.getElementById("wallet-edit-title");
 const walletEditSymbolEl = document.getElementById("wallet-edit-symbol");
 const walletEditQuantityEl = document.getElementById("wallet-edit-quantity");
 const walletEditAverageEl = document.getElementById("wallet-edit-average");
+const walletEditAverageLabelEl = document.getElementById("wallet-edit-average-label");
 const walletEditErrorEl = document.getElementById("wallet-edit-error");
 const walletEditCloseEl = document.getElementById("wallet-edit-close");
 const walletEditCancelEl = document.getElementById("wallet-edit-cancel");
@@ -795,20 +797,27 @@ function renderChart(index) {
   const actions = document.createElement("div");
   actions.className = "chart-actions";
 
-  const assetSymbol = String(index.key || "").startsWith("asset:")
-    ? normalizeWalletSymbol(index.key.slice("asset:".length))
+  const chartKey = String(index.key || "");
+  const assetSymbol = chartKey.startsWith("asset:")
+    ? normalizeWalletSymbol(chartKey.slice("asset:".length))
     : "";
-  if (isValidWalletSymbol(assetSymbol)) {
-    const assetName = index.symbol || index.label || assetSymbol;
+  const cryptoSymbol = chartKey.startsWith("crypto")
+    ? normalizeWalletSymbol(index.symbol || "")
+    : "";
+  const walletSymbol = assetSymbol || cryptoSymbol;
+  if (isValidWalletSymbol(walletSymbol)) {
+    const assetName = assetSymbol
+      ? (index.symbol || index.label || walletSymbol)
+      : (index.label || index.symbol || walletSymbol);
     const star = document.createElement("button");
     star.type = "button";
     star.className = "wallet-star chart-star";
-    star.dataset.symbol = assetSymbol;
+    star.dataset.symbol = walletSymbol;
     star.dataset.name = assetName;
-    updateWalletStar(star, assetSymbol);
+    updateWalletStar(star, walletSymbol);
     star.addEventListener("click", (event) => {
       event.stopPropagation();
-      toggleWallet(assetSymbol, assetName);
+      toggleWallet(walletSymbol, assetName);
     });
     actions.appendChild(star);
   }
@@ -2016,8 +2025,42 @@ function normalizeWalletSymbol(value) {
   return String(value || "").trim().toUpperCase().replace(/\.SA$/, "");
 }
 
+function isCryptoWalletSymbol(symbol) {
+  return CRYPTO_SYMBOL_PATTERN.test(symbol);
+}
+
 function isValidWalletSymbol(symbol) {
-  return WALLET_SYMBOL_PATTERN.test(symbol);
+  return WALLET_SYMBOL_PATTERN.test(symbol) || isCryptoWalletSymbol(symbol);
+}
+
+function walletCurrencyFor(symbol, currency) {
+  if (currency === "USD" || currency === "BRL") {
+    return currency;
+  }
+  return isCryptoWalletSymbol(symbol) ? "USD" : "BRL";
+}
+
+function formatWalletMoney(value, currency) {
+  if (!Number.isFinite(value)) {
+    return "—";
+  }
+  return currency === "USD" ? usd.format(value) : money.format(value);
+}
+
+function walletUsdBrlRate() {
+  const quote = (lastSnapshot?.indices || []).find((index) => index.key === "dolar" || index.symbol === "BRL=X");
+  const rate = Number(quote?.price);
+  return Number.isFinite(rate) && rate > 0 ? rate : 0;
+}
+
+function walletValueBrl(value, currency, rate) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (currency === "USD") {
+    return rate > 0 ? value * rate : null;
+  }
+  return value;
 }
 
 function parseWalletNumber(value) {
@@ -2046,6 +2089,7 @@ function normalizeWalletEntry(entry) {
   return {
     symbol,
     name: String(entry.name || "").trim(),
+    currency: walletCurrencyFor(symbol, entry.currency),
     quantity: parseWalletNumber(entry.quantity ?? entry.qty),
     averagePrice: parseWalletNumber(entry.averagePrice ?? entry.average ?? entry.avgPrice),
     lastPrice: parseWalletNumber(entry.lastPrice),
@@ -2122,9 +2166,22 @@ function snapshotAssetMap() {
       for (const item of group.items || []) {
         const symbol = normalizeWalletSymbol(item.symbol);
         if (symbol && !assets.has(symbol)) {
-          assets.set(symbol, item);
+          assets.set(symbol, {
+            ...item,
+            currency: walletCurrencyFor(symbol, item.currency),
+          });
         }
       }
+    }
+  }
+  for (const quote of lastSnapshot?.crypto || []) {
+    const symbol = normalizeWalletSymbol(quote.symbol);
+    if (symbol && !assets.has(symbol)) {
+      assets.set(symbol, {
+        ...quote,
+        name: quote.label || quote.symbol,
+        currency: walletCurrencyFor(symbol, quote.currency),
+      });
     }
   }
   return assets;
@@ -2137,6 +2194,7 @@ function walletQuoteFor(entry, assets) {
     return {
       ...cached,
       name: cached.name || snapshot?.name || entry.name,
+      currency: cached.currency || snapshot?.currency || entry.currency,
       history: cached.history?.length ? cached.history : (snapshot?.history || []),
       asOf: cached.asOf || lastSnapshot?.generatedAt || "",
     };
@@ -2147,6 +2205,7 @@ function walletQuoteFor(entry, assets) {
       price: Number(snapshot.price) || 0,
       change: Number(snapshot.change) || 0,
       name: snapshot.name || entry.name,
+      currency: snapshot.currency || entry.currency,
       history: Array.isArray(snapshot.history) ? snapshot.history : [],
       asOf: lastSnapshot?.generatedAt || "",
     };
@@ -2157,6 +2216,7 @@ function walletQuoteFor(entry, assets) {
       price: entry.lastPrice,
       change: entry.lastChange,
       name: entry.name,
+      currency: entry.currency,
       history: [],
       asOf: entry.lastAsOf,
     };
@@ -2184,6 +2244,7 @@ async function fetchWorkerWalletQuote(symbol) {
     price,
     change: Number(payload.change) || 0,
     name: String(payload.name || ""),
+    currency: "BRL",
     asOf: typeof payload.asOf === "string" ? payload.asOf : "",
     history: Array.isArray(payload.points) ? payload.points : [],
     at: Date.now(),
@@ -2215,6 +2276,7 @@ async function fetchBrapiWalletQuote(symbol) {
     price,
     change: Number(match.change) || 0,
     name: String(match.name || ""),
+    currency: "BRL",
     asOf: "",
     history: [],
     at: Date.now(),
@@ -2259,6 +2321,7 @@ async function hydrateWalletEntry(symbol) {
   }
   entry.lastPrice = quote.price;
   entry.lastChange = quote.change;
+  entry.currency = quote.currency || entry.currency || "BRL";
   entry.lastAsOf = quote.asOf || new Date().toISOString();
   saveWallet();
 }
@@ -2337,6 +2400,7 @@ function walletRows(assets) {
       entry,
       quote,
       price,
+      currency: quote?.currency || entry.currency || walletCurrencyFor(entry.symbol),
       hasPrice,
       invested,
       current,
@@ -2377,15 +2441,15 @@ function walletTable(rows) {
 
   const tbody = document.createElement("tbody");
   for (const row of rows) {
-    const { entry, quote, hasPrice, invested, current, pnl, pnlPercent, isPosition } = row;
+    const { entry, quote, hasPrice, currency, invested, current, pnl, pnlPercent, isPosition } = row;
     const tone = quote ? changeTone(quote.change) : "neutral";
-    const priceText = hasPrice ? formatMoney(row.price) : "—";
+    const priceText = hasPrice ? formatWalletMoney(row.price, currency) : "—";
     const changeText = quote ? formatPercent(quote.change) : "—";
     const quantityText = isPosition ? formatQuantity(entry.quantity) : "—";
-    const averageText = entry.averagePrice > 0 ? formatMoney(entry.averagePrice) : "—";
-    const investedText = invested !== null ? formatMoney(invested) : "—";
-    const currentText = current !== null ? formatMoney(current) : "—";
-    const pnlText = pnl !== null ? formatMoney(pnl) : "—";
+    const averageText = entry.averagePrice > 0 ? formatWalletMoney(entry.averagePrice, currency) : "—";
+    const investedText = invested !== null ? formatWalletMoney(invested, currency) : "—";
+    const currentText = current !== null ? formatWalletMoney(current, currency) : "—";
+    const pnlText = pnl !== null ? formatWalletMoney(pnl, currency) : "—";
     const pnlPercentText = pnlPercent !== null ? formatPercent(pnlPercent) : "";
     const pnlTone = pnl === null ? "neutral" : (pnl >= 0 ? "positive" : "negative");
     const weight = current !== null && totalCurrent > 0 ? (current / totalCurrent) * 100 : null;
@@ -2442,12 +2506,13 @@ function renderWallet() {
   const assets = snapshotAssetMap();
   const rows = walletRows(assets);
   const positions = rows.filter((row) => row.isPosition);
-  const investedComplete = positions.length > 0 && positions.every((row) => row.invested !== null);
-  const currentComplete = positions.length > 0 && positions.every((row) => row.current !== null);
-  const invested = positions.reduce((total, row) => total + (row.invested || 0), 0);
-  const current = currentComplete
-    ? positions.reduce((total, row) => total + (row.current || 0), 0)
-    : null;
+  const usdRate = walletUsdBrlRate();
+  const investedValues = positions.map((row) => walletValueBrl(row.invested, row.currency, usdRate));
+  const currentValues = positions.map((row) => walletValueBrl(row.current, row.currency, usdRate));
+  const investedComplete = positions.length > 0 && investedValues.every((value) => value !== null);
+  const currentComplete = positions.length > 0 && currentValues.every((value) => value !== null);
+  const invested = investedComplete ? investedValues.reduce((total, value) => total + value, 0) : 0;
+  const current = currentComplete ? currentValues.reduce((total, value) => total + value, 0) : null;
   const pnl = investedComplete && current !== null ? current - invested : null;
   const pnlPercent = pnl !== null && invested > 0 ? (pnl / invested) * 100 : null;
   const pnlTone = pnl === null ? "neutral" : (pnl >= 0 ? "positive" : "negative");
@@ -2505,6 +2570,9 @@ function openWalletEditor(symbol) {
   walletEditSymbol = symbol;
   walletEditTitleEl.textContent = entry.name || symbol;
   walletEditSymbolEl.textContent = symbol;
+  if (walletEditAverageLabelEl) {
+    walletEditAverageLabelEl.textContent = t(entry.currency === "USD" ? "walletAverageUsd" : "walletAverage");
+  }
   walletEditQuantityEl.value = entry.quantity > 0 ? String(entry.quantity).replace(".", ",") : "";
   walletEditAverageEl.value = entry.averagePrice > 0 ? String(entry.averagePrice).replace(".", ",") : "";
   walletEditErrorEl.hidden = true;
@@ -2552,7 +2620,7 @@ function saveWalletEditor(event) {
   renderWallet();
   setWalletStatus(
     entry.quantity > 0
-      ? t("walletStatusPosition", { symbol: entry.symbol, quantity: formatQuantity(entry.quantity), average: formatMoney(entry.averagePrice) })
+      ? t("walletStatusPosition", { symbol: entry.symbol, quantity: formatQuantity(entry.quantity), average: formatWalletMoney(entry.averagePrice, entry.currency) })
       : t("walletStatusWatchlist", { symbol: entry.symbol }),
     "success",
   );
@@ -2588,6 +2656,7 @@ function toggleWallet(symbol, name) {
   wallet.push({
     symbol,
     name: name || snapshot?.name || "",
+    currency: snapshot?.currency || walletCurrencyFor(symbol),
     quantity: 0,
     averagePrice: 0,
     lastPrice: Number(snapshot?.price) || 0,
@@ -2627,6 +2696,7 @@ async function addWalletSymbol(raw, knownName = "") {
   wallet.push({
     symbol,
     name: snapshot?.name || String(knownName || "").trim(),
+    currency: snapshot?.currency || walletCurrencyFor(symbol),
     quantity: 0,
     averagePrice: 0,
     lastPrice: Number(snapshot?.price) || 0,
@@ -2813,13 +2883,17 @@ function applySharedWallet() {
 
 function openWalletChart(entry, trigger) {
   const quote = walletQuoteFor(entry, snapshotAssetMap());
+  const isCrypto = isCryptoWalletSymbol(entry.symbol);
+  const cryptoQuote = isCrypto
+    ? (lastSnapshot?.crypto || []).find((item) => normalizeWalletSymbol(item.symbol) === entry.symbol)
+    : null;
   const chart = {
-    key: `asset:${entry.symbol}`,
-    label: entry.symbol,
-    symbol: quote?.name || entry.name || entry.symbol,
+    key: isCrypto ? (cryptoQuote?.key || `crypto:${entry.symbol}`) : `asset:${entry.symbol}`,
+    label: isCrypto ? (entry.name || cryptoQuote?.label || entry.symbol) : entry.symbol,
+    symbol: isCrypto ? entry.symbol : (quote?.name || entry.name || entry.symbol),
     price: quote?.price ?? entry.lastPrice,
     change: quote?.change ?? entry.lastChange,
-    timezone: "America/Sao_Paulo",
+    timezone: isCrypto ? (cryptoQuote?.timezone || "UTC") : "America/Sao_Paulo",
     history: Array.isArray(quote?.history) ? quote.history : [],
   };
 
@@ -3462,12 +3536,25 @@ async function fetchLiveSnapshot(previousIndices = [], previousSnapshot = null) 
     throw new Error(t("brapiUnavailable"));
   }
 
+  // The browser fallback cannot fetch the small-cap universe or crypto quotes.
+  // Keep the last known data so those sections do not disappear during
+  // scheduler gaps.
+  const previousSmallHigh = (previousSnapshot?.groups || []).find((group) => group.key === "small");
+  const previousSmallLow = (previousSnapshot?.lows || []).find((group) => group.key === "small");
+  if (previousSmallHigh) {
+    groups.push(previousSmallHigh);
+  }
+  if (previousSmallLow) {
+    lows.push(previousSmallLow);
+  }
+
   return {
     generatedAt: new Date().toISOString(),
     source: "brapi.dev (browser)",
     limit: 10,
     groups,
     lows,
+    crypto: Array.isArray(previousSnapshot?.crypto) ? previousSnapshot.crypto : [],
     indices: previousIndices,
     b3AsOf: previousSnapshot?.b3AsOf,
     b3Closed: previousSnapshot?.b3Closed,

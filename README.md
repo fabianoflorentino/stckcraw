@@ -17,7 +17,7 @@ Crawler em Go que gera um dashboard estático com as **10 maiores altas e baixas
 - **Cotações rápidas:** Dólar, Euro, Ouro, Brent, Bitcoin e S&P 500 em cards compactos no topo do hero, com variação colorida (alta, baixa ou estável).
 - **PT-BR e EN-US:** PT-BR é o padrão; o seletor no hero ativa o inglês, salva a preferência no navegador e formata valores/datas no locale escolhido.
 - **Busca de ativos:** busca por ticker ou nome em toda a B3; o resultado pode ser favoritado e abre o mesmo modal de gráfico, carregando o histórico sob demanda para ativos fora do top 10.
-- **Carteira:** watchlist e posições com quantidade e preço médio, resultado em R$ e %, peso de cada ativo, export/import JSON e link compartilhável. A estrela nas tabelas, na busca e no gráfico adiciona ativos à watchlist. Tudo fica no `localStorage`, sem conta ou servidor.
+- **Carteira:** watchlist e posições com quantidade e preço médio, resultado em R$ e %, peso de cada ativo, export/import JSON e link compartilhável. A estrela nas tabelas, na busca e no gráfico (inclusive cripto) adiciona ativos à watchlist. Posições em cripto ficam em USD; o resumo da carteira converte para BRL pela cotação do dólar. Tudo fica no `localStorage`, sem conta ou servidor.
 - **Cripto:** BTC, ETH, SOL, XRP, ADA, DOGE, AVAX e LINK em cards com preço, variação e sparkline; clique abre o gráfico com períodos.
 - **Gráficos:** cada índice em destaque e cada ativo das tabelas traz um mini gráfico; no gráfico expandido, alterne entre 1M, 6M, YTD, 1A e 5A, com mínimo, máximo, variação do período e linha de referência que mostra data, valor e variação no ponto.
 - **Feriados da B3:** o snapshot marca `b3Closed` pelo horário do Ibovespa; quando a B3 não abre, o site mostra o último pregão e mantém os índices que operaram.
@@ -281,7 +281,7 @@ O arquivo `docs/data/latest.json` é o único contrato entre o crawler e o front
 
 ## Carteira
 
-A carteira fica só no navegador, em `localStorage` na chave `stckcraw:wallet`. Cada ativo tem `symbol`, `name`, `quantity` e `averagePrice`; quantidade vazia significa watchlist. O modo ativo também é lembrado em `stckcraw:mode`.
+A carteira fica só no navegador, em `localStorage` na chave `stckcraw:wallet`. Cada ativo tem `symbol`, `name`, `currency`, `quantity` e `averagePrice`; quantidade vazia significa watchlist. Criptos usam `currency: USD` e o resumo converte os totais para BRL pela cotação do dólar do snapshot. O modo ativo também é lembrado em `stckcraw:mode`.
 
 Nas tabelas, nos resultados da busca e no cabeçalho do gráfico, a estrela adiciona ou remove o ativo da watchlist sem sair da tela atual.
 
