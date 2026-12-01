@@ -1,0 +1,101 @@
+name: healthcheck
+
+on:
+  schedule:
+    # Hourly at :10 UTC. The dashboard workflow runs every 30 min during B3 hours.
+    - cron: "10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: healthcheck
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Worker health
+        env:
+          USER_AGENT: "Mozilla/5.0 (compatible; stckcraw-healthcheck)"
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 2 \
+            -A "$USER_AGENT" \
+            https://stckcraw-dispatch.fabianoflorentino.workers.dev/health
+
+      - name: Check history endpoint
+        env:
+          USER_AGENT: "Mozilla/5.0 (compatible; stckcraw-healthcheck)"
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          url = (
+              "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history"
+              "?symbol=%5EBVSP&range=6mo&kind=index"
+          )
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "Accept": "application/json",
+                  "User-Agent": os.environ["USER_AGENT"],
+              },
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              payload = json.load(response)
+
+          points = payload.get("points") or []
+          if len(points) < 20:
+              raise SystemExit(f"history unhealthy: {len(points)} points")
+          print(f"history ok: {len(points)} points")
+          PY
+
+      - name: Check snapshot asset histories
+        env:
+          USER_AGENT: "Mozilla/5.0 (compatible; stckcraw-healthcheck)"
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          url = "https://stckcraw.fabianoflorentino.dev/data/latest.json"
+          request = urllib.request.Request(
+              url,
+              headers={
+                  "Accept": "application/json",
+                  "User-Agent": os.environ["USER_AGENT"],
+              },
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              snapshot = json.load(response)
+
+          items = [
+              item
+              for group in snapshot.get("groups", [])
+              for item in group.get("items", [])
+          ]
+          with_history = [
+              item for item in items if len(item.get("history") or []) >= 2
+          ]
+          if not items:
+              raise SystemExit("snapshot has no asset items")
+          if len(with_history) < len(items) / 2:
+              raise SystemExit(
+                  f"snapshot histories unhealthy: {len(with_history)}/{len(items)}"
+              )
+          print(f"snapshot histories ok: {len(with_history)}/{len(items)}")
+          PY
+
+      - name: Check public site
+        env:
+          USER_AGENT: "Mozilla/5.0 (compatible; stckcraw-healthcheck)"
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+            -A "$USER_AGENT" \
+            https://stckcraw.fabianoflorentino.dev/ > /dev/null

@@ -6,6 +6,20 @@ so entries are grouped by the date the change landed.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 2026-12-01
+
+### Added
+
+- Chart history requests retry automatically with backoff on network, `429` and
+  `5xx` failures, and the error state offers a retry action.
+- Hourly `healthcheck` workflow probing the Worker health, the history endpoint,
+  snapshot histories and the public site.
+
+### Fixed
+
+- Asset history fetches fall back to the Worker when Yahoo Spark is rate-limited,
+  preventing snapshots without sparklines and asset charts.
+
 ## 2026-11-29
 
 ### Added

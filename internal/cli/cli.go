@@ -52,6 +52,7 @@ type options struct {
 	brapiBaseURL       string
 	yahooBaseURL       string
 	indicesFallbackURL string
+	historyFallbackURL string
 	noIndices          bool
 }
 
@@ -118,6 +119,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 		brapiBaseURL       = flags.String("brapi-base-url", brapi.DefaultBaseURL, "brapi.dev API base URL")
 		yahooBaseURL       = flags.String("yahoo-base-url", marketindex.DefaultBaseURL, "Yahoo Finance index API base URL")
 		indicesFallbackURL = flags.String("indices-fallback-url", "https://stckcraw.fabianoflorentino.workers.dev/data/latest.json", "last known-good snapshot used when Yahoo rate-limits")
+		historyFallbackURL = flags.String("history-fallback-url", "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history", "Worker history endpoint used when Yahoo Spark is unavailable")
 		noIndices          = flags.Bool("no-indices", false, "skip market index cards")
 	)
 
@@ -177,6 +179,19 @@ func parse(args []string, stderr io.Writer) (options, error) {
 			return options{}, usageError{errors.New("yahoo base URL must include a host")}
 		}
 
+		if strings.TrimSpace(*historyFallbackURL) != "" {
+			parsed, err = url.Parse(*historyFallbackURL)
+			if err != nil {
+				return options{}, usageError{fmt.Errorf("parse history fallback URL: %w", err)}
+			}
+			if parsed.Scheme != "http" && parsed.Scheme != "https" {
+				return options{}, usageError{fmt.Errorf("history fallback URL scheme must be http or https, got %q", parsed.Scheme)}
+			}
+			if parsed.Host == "" {
+				return options{}, usageError{errors.New("history fallback URL must include a host")}
+			}
+		}
+
 		return options{
 			outDir:             *outDir,
 			requestTimeout:     *requestTimeout,
@@ -186,6 +201,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 			brapiBaseURL:       *brapiBaseURL,
 			yahooBaseURL:       *yahooBaseURL,
 			indicesFallbackURL: *indicesFallbackURL,
+			historyFallbackURL: *historyFallbackURL,
 			noIndices:          *noIndices,
 		}, nil
 	}
@@ -359,7 +375,13 @@ func runDashboard(ctx context.Context, opts options, stdout, stderr io.Writer) e
 	if indexErr != nil {
 		return fmt.Errorf("create market index client: %w", indexErr)
 	}
-	builderOpts = append(builderOpts, dashboard.WithHistoryFetcher(indexClient))
+	historyFetcher := dashboard.HistoryFetcher(indexClient)
+	if strings.TrimSpace(opts.historyFallbackURL) != "" {
+		fallbackClient := &http.Client{Timeout: 10 * time.Second}
+		fallback := newWorkerHistoryFetcher(opts.historyFallbackURL, fallbackClient)
+		historyFetcher = newHistoryFallbackFetcher(indexClient, fallback, stderr)
+	}
+	builderOpts = append(builderOpts, dashboard.WithHistoryFetcher(historyFetcher))
 	if !opts.noIndices {
 		builderOpts = append(builderOpts, dashboard.WithIndexFetcher(indexClient))
 	}

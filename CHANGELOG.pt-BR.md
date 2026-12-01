@@ -6,6 +6,20 @@ as entradas são agrupadas pela data em que a mudança entrou.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
+## 2026-12-01
+
+### Adicionado
+
+- Requisições de histórico do gráfico tentam novamente com backoff em falhas de
+  rede, `429` e `5xx`, e o estado de erro oferece uma ação de retry.
+- Workflow `healthcheck` de hora em hora verificando o health do Worker, o
+  endpoint de histórico, os históricos do snapshot e o site público.
+
+### Corrigido
+
+- O histórico dos ativos agora usa o Worker como fallback quando o Yahoo Spark
+  é rate-limitado, evitando snapshots sem sparklines e gráficos de ativos.
+
 ## 2026-11-29
 
 ### Adicionado

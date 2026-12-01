@@ -59,6 +59,8 @@ Quando o `asOf` do Ibovespa é de um dia anterior ao `generatedAt`, o status mos
 
 Quando a Yahoo responde `429`, o crawler não sobrescreve os índices com erro: ele usa o último snapshot bom do próprio espelho Cloudflare (`indices-fallback-url`). Assim os cards continuam mostrando o último valor disponível, com o horário da cotação, em vez de "indisponível".
 
+Para o histórico dos ativos, quando o Yahoo Spark falha ou rate-limita, o crawler tenta o Worker `/history` apenas para os símbolos faltantes (`history-fallback-url`) e registra um aviso no log.
+
 ## Arquitetura
 
 O documento completo, com diagramas de contexto, sequência, pacotes, deploy e tratamento de falhas, está em **[docs/architecture.md](docs/architecture.md)**.
@@ -202,6 +204,8 @@ O workflow `.github/workflows/dashboard.yml` roda:
 - manualmente via `workflow_dispatch`
 
 O cron é “best effort”: o GitHub pode atrasar ou descartar execuções em horários de pico. Por isso o frontend tem o fallback direto na brapi quando o snapshot está velho. O botão **Workflow** continua levando à página do Actions para disparo manual.
+
+O workflow `.github/workflows/healthcheck.yml` roda de hora em hora e verifica o `/health`, o `/history`, os históricos do snapshot e o site público; falhas aparecem na aba Actions.
 
 Se quiser uma atualização automática do snapshot estático independente do scheduler do GitHub, existe o Worker opcional da Cloudflare em [cloudflare/README.md](cloudflare/README.md). Ele chama `workflow_dispatch` por cron e usa um PAT fine-grained guardado como secret.
 

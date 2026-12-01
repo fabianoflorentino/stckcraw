@@ -23,6 +23,8 @@ const SEARCH_LIMIT = 12;
 const REFRESH_MS = 5 * 60 * 1000;
 const SNAPSHOT_MAX_AGE_MS = 35 * 60 * 1000;
 const DEFAULT_CHART_PERIOD = "1mo";
+const CHART_FETCH_ATTEMPTS = 3;
+const CHART_FETCH_BASE_DELAY_MS = 350;
 const CHART_PERIODS = [
   { key: "1mo", labelKey: "chartPeriod1M" },
   { key: "6mo", labelKey: "chartPeriod6M" },
@@ -825,6 +827,16 @@ function renderChart(index) {
     const body = document.createElement("div");
     body.className = "chart-body";
     body.appendChild(empty);
+    if (activeChartError) {
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "chart-retry";
+      retry.textContent = t("chartRetry");
+      retry.addEventListener("click", () => {
+        void selectChartPeriod(activeChartPeriod, { force: true });
+      });
+      body.appendChild(retry);
+    }
     content.appendChild(body);
     mountContent();
     return;
@@ -922,11 +934,11 @@ function openChart(chart, trigger) {
   showChartModal();
 }
 
-async function selectChartPeriod(period) {
+async function selectChartPeriod(period, { force = false } = {}) {
   if (!activeChartData || !CHART_PERIODS.some((item) => item.key === period)) {
     return;
   }
-  if (period === activeChartPeriod) {
+  if (period === activeChartPeriod && !force) {
     return;
   }
 
@@ -934,7 +946,7 @@ async function selectChartPeriod(period) {
   activeChartPeriod = period;
   activeChartError = "";
 
-  if (period === DEFAULT_CHART_PERIOD) {
+  if (period === DEFAULT_CHART_PERIOD && !force) {
     activeChartHistory = Array.isArray(activeChartData.history) ? activeChartData.history : [];
     activeChartLoading = false;
     renderChart(activeChartData);
@@ -942,7 +954,7 @@ async function selectChartPeriod(period) {
   }
 
   const cacheKey = `${chartKey}|${period}`;
-  const cached = chartHistoryCache.get(cacheKey);
+  const cached = force ? null : chartHistoryCache.get(cacheKey);
   if (cached) {
     activeChartHistory = cached;
     activeChartLoading = false;
@@ -958,6 +970,9 @@ async function selectChartPeriod(period) {
     const history = await fetchChartHistory(activeChartData, period);
     if (activeChartKey !== chartKey || activeChartPeriod !== period) {
       return;
+    }
+    if (period === DEFAULT_CHART_PERIOD) {
+      activeChartData.history = history;
     }
     chartHistoryCache.set(cacheKey, history);
     activeChartHistory = history;
@@ -1079,6 +1094,20 @@ function findSnapshotHistory(symbol) {
   return null;
 }
 
+function chartFetchDelay(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function isRetryableHistoryError(error) {
+  if (error?.status === 429) {
+    return true;
+  }
+  if (Number.isFinite(error?.status)) {
+    return error.status >= 500;
+  }
+  return true;
+}
+
 async function fetchChartHistory(chart, period) {
   const key = String(chart.key || "");
   const isIndex = !key.startsWith("asset:");
@@ -1094,19 +1123,39 @@ async function fetchChartHistory(chart, period) {
   if (isIndex) {
     params.set("kind", "index");
   }
+  const url = `${HISTORY_URL}?${params}`;
+  let lastError = null;
 
-  const response = await fetch(`${HISTORY_URL}?${params}`, {
-    cache: "no-store",
-    headers: { Accept: "application/json" },
-  });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+  for (let attempt = 0; attempt < CHART_FETCH_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        const error = new Error(`HTTP ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
+
+      const payload = await response.json();
+      if (!Array.isArray(payload.points)) {
+        throw new Error(t("unexpectedResponse"));
+      }
+      return payload.points;
+    } catch (error) {
+      lastError = error;
+      if (!isRetryableHistoryError(error) || attempt >= CHART_FETCH_ATTEMPTS - 1) {
+        throw error;
+      }
+      const wait = error?.status === 429
+        ? 1500 * (attempt + 1)
+        : CHART_FETCH_BASE_DELAY_MS * (2 ** attempt);
+      await chartFetchDelay(wait);
+    }
   }
-  const payload = await response.json();
-  if (!Array.isArray(payload.points)) {
-    throw new Error(t("unexpectedResponse"));
-  }
-  return payload.points;
+
+  throw lastError;
 }
 
 async function openSearchAsset(item, trigger) {

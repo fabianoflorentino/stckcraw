@@ -84,6 +84,8 @@ validation; load the relevant Go skills when touching Go code.
 - The period selector is a persistent segmented control with a sliding gradient
   knob, mirroring the language switch. Reuse `chartPeriodBarEl` across renders;
   animate the chart body with `chart-body-in` instead of rebuilding the dialog.
+- History requests retry network, `429` and `5xx` failures with backoff; keep
+  the error state retry action working with `selectChartPeriod(period, { force: true })`.
 
 ## Carousel conventions
 
@@ -170,6 +172,9 @@ confirm the page, banner, stale warning and cached data still work.
 - `/history` and `/quote` use the local Worker only on local/private hosts or
   port 8000; production hosts (GitHub Pages, workers.dev and custom domains)
   use the deployed Worker.
+- The hourly `healthcheck` workflow probes Worker `/health`, `/history`,
+  snapshot asset histories and the public site; update it when endpoints or
+  domains change.
 
 ## References
 
