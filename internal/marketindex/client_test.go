@@ -483,6 +483,29 @@ func TestNewClientValidation(t *testing.T) {
 	}
 }
 
+func TestDefaultCrypto(t *testing.T) {
+	t.Parallel()
+
+	crypto := marketindex.DefaultCrypto()
+	if len(crypto) != 8 {
+		t.Fatalf("DefaultCrypto() returned %d quotes, want 8", len(crypto))
+	}
+
+	seen := make(map[string]struct{}, len(crypto))
+	for _, quote := range crypto {
+		if quote.Key == "" || quote.Label == "" || quote.Symbol == "" {
+			t.Errorf("incomplete crypto quote: %+v", quote)
+		}
+		if _, ok := seen[quote.Key]; ok {
+			t.Errorf("duplicate crypto key %q", quote.Key)
+		}
+		seen[quote.Key] = struct{}{}
+	}
+	if crypto[0].Symbol != "BTC-USD" {
+		t.Errorf("first crypto symbol = %q, want BTC-USD", crypto[0].Symbol)
+	}
+}
+
 func TestDefaultIndices(t *testing.T) {
 	t.Parallel()
 

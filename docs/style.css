@@ -949,6 +949,50 @@ h1 .hero-title-amp {
   place-items: center;
 }
 
+.indices-panel {
+  width: calc(100% - 48px);
+  max-width: 1232px;
+  margin: 12px auto 24px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(89, 168, 255, 0.05), transparent 60%), rgba(7, 13, 26, 0.35);
+  box-shadow: var(--shadow-card), var(--highlight);
+}
+
+.indices-panel[hidden] {
+  display: none;
+}
+
+.indices-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.indices-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--card-border), transparent);
+}
+
+.indices-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.indices-panel .indices {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
 .indices {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -956,6 +1000,131 @@ h1 .hero-title-amp {
   max-width: 1280px;
   margin: 0 auto;
   padding: 0 24px 14px;
+}
+
+.crypto {
+  width: calc(100% - 48px);
+  max-width: 1232px;
+  margin: 12px auto 36px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(89, 168, 255, 0.05), transparent 60%), rgba(7, 13, 26, 0.35);
+  box-shadow: var(--shadow-card), var(--highlight);
+}
+
+.crypto[hidden] {
+  display: none;
+}
+
+.crypto-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.crypto-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--card-border), transparent);
+}
+
+.crypto-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.crypto-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.assets-panel {
+  width: calc(100% - 48px);
+  max-width: 1232px;
+  margin: 24px auto 36px;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(89, 168, 255, 0.05), transparent 60%), rgba(7, 13, 26, 0.35);
+  box-shadow: var(--shadow-card), var(--highlight);
+}
+
+.assets-panel[hidden] {
+  display: none;
+}
+
+.assets-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.assets-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--card-border), transparent);
+}
+
+.assets-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.assets-panel .groups {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.crypto-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+}
+
+.crypto-card .index-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+}
+
+.crypto-card .index-symbol {
+  font-size: 0.58rem;
+}
+
+.crypto-card .index-value {
+  margin-top: 5px;
+  font-size: 1rem;
+}
+
+.crypto-card .index-change {
+  margin-top: 2px;
+  font-size: 0.76rem;
+}
+
+.crypto-card .index-meta {
+  display: none;
+}
+
+.crypto-card .index-spark {
+  height: 20px;
+  margin-top: 5px;
+}
+
+.crypto-card .index-spark-svg {
+  height: 20px;
 }
 
 .index-card {
@@ -1620,6 +1789,50 @@ h1 .hero-title-amp {
 
 body:has(.chart-dialog[open]) {
   overflow: hidden;
+}
+
+.highlights-panel {
+  width: calc(100% - 48px);
+  max-width: 1232px;
+  margin: 0 auto;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(89, 168, 255, 0.05), transparent 60%), rgba(7, 13, 26, 0.35);
+  box-shadow: var(--shadow-card), var(--highlight);
+}
+
+.highlights-panel[hidden] {
+  display: none;
+}
+
+.highlights-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.highlights-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--card-border), transparent);
+}
+
+.highlights-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.highlights-panel .highlights {
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 
 .highlights {
@@ -2866,7 +3079,8 @@ body:has(.chart-dialog[open]) {
 }
 
 @media (max-width: 900px) {
-  .indices {
+  .indices,
+  .crypto-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -3020,6 +3234,30 @@ body:has(.chart-dialog[open]) {
   .indices {
     grid-template-columns: 1fr;
     padding: 0 16px 12px;
+  }
+
+  .crypto {
+    width: calc(100% - 32px);
+    padding: 12px;
+  }
+
+  .crypto-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .assets-panel {
+    width: calc(100% - 32px);
+    padding: 12px;
+  }
+
+  .indices-panel {
+    width: calc(100% - 32px);
+    padding: 12px;
+  }
+
+  .highlights-panel {
+    width: calc(100% - 32px);
+    padding: 12px;
   }
 
   .index-value {

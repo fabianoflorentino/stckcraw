@@ -12,7 +12,7 @@
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
-  <link rel="stylesheet" href="style.css?v=42">
+  <link rel="stylesheet" href="style.css?v=51">
 </head>
 <body>
   <div class="aurora" aria-hidden="true"></div>
@@ -31,7 +31,7 @@
       <h1><span data-i18n="heroTitleLead">Altas</span> <span class="hero-title-amp">&amp;</span> <span data-i18n="heroTitleTail">Baixas</span></h1>
       <p class="subtitle" data-i18n="subtitle">Principais índices e o top 10 da B3 por variação do dia. Abra qualquer ativo para ver o histórico diário e interagir com o gráfico.</p>
       <ul class="hero-chips" data-i18n-aria="heroChipsAria" aria-label="Destaques do dashboard">
-        <li data-i18n="heroChipGroups">6 grupos da B3</li>
+        <li data-i18n="heroChipGroups">7 grupos da B3</li>
         <li data-i18n="heroChipCharts">Gráficos interativos</li>
         <li data-i18n="heroChipWallet">Carteira local</li>
         <li data-i18n="heroChipOffline">Funciona offline</li>
@@ -104,8 +104,25 @@
     <p id="mode-description" class="mode-description">Top 10 maiores altas do dia</p>
   </section>
 
-  <section id="indices" class="indices reveal" data-i18n-aria="indicesAria" aria-label="Índices de mercado"></section>
-  <section id="highlights" class="highlights reveal" data-i18n-aria="highlightsAria" aria-label="Destaques"></section>
+  <section id="indices-panel" class="indices-panel" aria-labelledby="indices-title">
+    <div class="indices-head">
+      <h2 id="indices-title" class="indices-title" data-i18n="indicesTitle">Índices</h2>
+    </div>
+    <section id="indices" class="indices reveal" data-i18n-aria="indicesAria" aria-label="Índices de mercado"></section>
+  </section>
+
+  <section id="crypto" class="crypto" data-i18n-aria="cryptoAria" aria-label="Criptomoedas" hidden>
+    <div class="crypto-head">
+      <h2 class="crypto-title" data-i18n="cryptoTitle">Cripto</h2>
+    </div>
+    <div id="crypto-grid" class="crypto-grid"></div>
+  </section>
+  <section id="highlights-panel" class="highlights-panel" aria-labelledby="highlights-title">
+    <div class="highlights-head">
+      <h2 id="highlights-title" class="highlights-title" data-i18n="highlightsTitle">Destaques</h2>
+    </div>
+    <section id="highlights" class="highlights reveal" data-i18n-aria="highlightsAria" aria-label="Destaques"></section>
+  </section>
   <section id="wallet" class="wallet reveal" data-i18n-aria="walletAria" aria-label="Carteira" hidden>
     <div id="wallet-summary" class="wallet-summary"></div>
 
@@ -139,7 +156,12 @@
       <span data-i18n-html="walletNote">A carteira é salva apenas neste navegador (localStorage). Limpar os dados do site ou trocar de dispositivo apaga a lista — use <strong>Exportar</strong> para guardar um backup e <strong>Importar</strong> para restaurar.</span>
     </p>
   </section>
-  <main id="groups" class="groups reveal" aria-live="polite"></main>
+  <section id="assets" class="assets-panel" data-i18n-aria="assetsAria" aria-label="Ativos">
+    <div class="assets-head">
+      <h2 class="assets-title" data-i18n="assetsTitle">Ativos</h2>
+    </div>
+    <main id="groups" class="groups reveal" aria-live="polite"></main>
+  </section>
 
   <section id="project" class="project reveal" aria-labelledby="project-title">
     <div class="project-inner">
@@ -268,7 +290,7 @@
 
   <dialog id="index-chart" class="chart-dialog" aria-labelledby="index-chart-title"></dialog>
   <noscript>Ative o JavaScript para visualizar o dashboard. / Enable JavaScript to view the dashboard.</noscript>
-  <script src="i18n.js?v=4"></script>
-  <script src="app.js?v=45"></script>
+  <script src="i18n.js?v=10"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>

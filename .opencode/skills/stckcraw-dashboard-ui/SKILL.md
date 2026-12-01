@@ -84,6 +84,11 @@ validation; load the relevant Go skills when touching Go code.
 - The period selector is a persistent segmented control with a sliding gradient
   knob, mirroring the language switch. Reuse `chartPeriodBarEl` across renders;
   animate the chart body with `chart-body-in` instead of rebuilding the dialog.
+- The `small` group is the Small caps bucket: an extra brapi request sorted by
+  `market_cap_basic`, filtered to R$ 50 mi–R$ 5 bi, with label from `groupSmallCaps`.
+- Crypto uses `marketindex.DefaultCrypto()` (fixed BTC/ETH/SOL/XRP/ADA/DOGE/AVAX/LINK list)
+  rendered as index cards with `formatQuotePrice`; keys are `crypto-*` and history
+  fetches go through the Worker as `kind=index` with the Yahoo symbol.
 - History requests retry network, `429` and `5xx` failures with backoff; keep
   the error state retry action working with `selectChartPeriod(period, { force: true })`.
 
@@ -115,6 +120,12 @@ validation; load the relevant Go skills when touching Go code.
 - Toasts live bottom-left on desktop and above the safe area on mobile; do not
   place them over the central cards.
 - Keep micro labels at `0.72rem` or larger with readable muted contrast.
+- Asset tables live inside one `.assets-panel` titled `Ativos`, mirroring the
+  crypto panel; hide it together with the wallet mode.
+- Highlight cards live inside a `.highlights-panel` titled `Destaques`, also
+  hidden with the wallet mode.
+- Index cards live inside an `.indices-panel` titled `Índices`; hide the panel
+  when there are no major indices.
 
 ## Release ritual
 
@@ -173,8 +184,8 @@ confirm the page, banner, stale warning and cached data still work.
   port 8000; production hosts (GitHub Pages, workers.dev and custom domains)
   use the deployed Worker.
 - The hourly `healthcheck` workflow probes Worker `/health`, `/history`,
-  snapshot asset histories and the public site; update it when endpoints or
-  domains change.
+  snapshot asset histories, crypto cards and the public site; update it when
+  endpoints or domains change.
 
 ## References
 

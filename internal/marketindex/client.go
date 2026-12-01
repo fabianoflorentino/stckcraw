@@ -72,6 +72,20 @@ func DefaultIndices() []Definition {
 	}
 }
 
+// DefaultCrypto returns the curated crypto cards shown on the dashboard.
+func DefaultCrypto() []Definition {
+	return []Definition{
+		{Key: "crypto-bitcoin", Label: "Bitcoin", Symbol: "BTC-USD"},
+		{Key: "crypto-ethereum", Label: "Ethereum", Symbol: "ETH-USD"},
+		{Key: "crypto-solana", Label: "Solana", Symbol: "SOL-USD"},
+		{Key: "crypto-xrp", Label: "XRP", Symbol: "XRP-USD"},
+		{Key: "crypto-cardano", Label: "Cardano", Symbol: "ADA-USD"},
+		{Key: "crypto-dogecoin", Label: "Dogecoin", Symbol: "DOGE-USD"},
+		{Key: "crypto-avalanche", Label: "Avalanche", Symbol: "AVAX-USD"},
+		{Key: "crypto-chainlink", Label: "Chainlink", Symbol: "LINK-USD"},
+	}
+}
+
 // Client fetches index quotes from Yahoo Finance.
 type Client struct {
 	httpClient *http.Client

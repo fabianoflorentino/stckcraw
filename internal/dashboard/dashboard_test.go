@@ -98,6 +98,54 @@ func (f *recordingFetcher) Top(_ context.Context, req brapi.ListRequest) ([]brap
 	return []brapi.Asset{{Symbol: "PETR4", Close: 10, Change: 1}}, nil
 }
 
+func TestBuilderAddsSmallCaps(t *testing.T) {
+	t.Parallel()
+
+	fetcher := fakeFetcher{assets: map[string][]brapi.Asset{
+		"stock/stock": {
+			{Symbol: "MICRO3", Name: "Micro", Close: 10, Change: 5, MarketCap: ptr(10_000_000)},
+			{Symbol: "SMAL3", Name: "Small A", Close: 20, Change: 2, MarketCap: ptr(100_000_000)},
+			{Symbol: "SMAL4", Name: "Small B", Close: 30, Change: -3, MarketCap: ptr(1_000_000_000)},
+			{Symbol: "BIG3", Name: "Big", Close: 40, Change: 1, MarketCap: ptr(10_000_000_000)},
+			{Symbol: "SMAL5F", Name: "Fractional", Close: 5, Change: 9, MarketCap: ptr(200_000_000)},
+		},
+	}}
+
+	builder, err := dashboard.NewBuilder(fetcher,
+		dashboard.WithGroups([]brapi.Group{{Key: "acoes", Label: "Ações", Type: "stock", SubType: "stock"}}),
+		dashboard.WithLimit(10),
+		dashboard.WithSmallCaps(dashboard.SmallCapsConfig{
+			MinMarketCap: 50_000_000,
+			MaxMarketCap: 5_000_000_000,
+		}),
+	)
+	if err != nil {
+		t.Fatalf("NewBuilder() error = %v", err)
+	}
+
+	snapshot, err := builder.Build(context.Background())
+	if err != nil {
+		t.Fatalf("Build() error = %v", err)
+	}
+	if len(snapshot.Groups) != 2 || len(snapshot.Lows) != 2 {
+		t.Fatalf("groups = %d, lows = %d, want 2 each", len(snapshot.Groups), len(snapshot.Lows))
+	}
+
+	group := snapshot.Groups[1]
+	if group.Key != "small" || group.Label != "Small caps" {
+		t.Fatalf("small caps group = %+v", group)
+	}
+	if len(group.Items) != 2 {
+		t.Fatalf("small caps items = %d, want 2", len(group.Items))
+	}
+	if group.Items[0].Symbol != "SMAL3" || group.Items[1].Symbol != "SMAL4" {
+		t.Errorf("small caps highs = %+v", group.Items)
+	}
+	if snapshot.Lows[1].Items[0].Symbol != "SMAL4" || snapshot.Lows[1].Items[1].Symbol != "SMAL3" {
+		t.Errorf("small caps lows = %+v", snapshot.Lows[1].Items)
+	}
+}
+
 func TestBuilderFetchesBothDirections(t *testing.T) {
 	t.Parallel()
 

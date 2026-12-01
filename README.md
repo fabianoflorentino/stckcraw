@@ -12,12 +12,13 @@ Crawler em Go que gera um dashboard estático com as **10 maiores altas e baixas
 
 ## O que tem
 
-- **6 grupos:** Ações, FIIs, FIPs, ETFs, BDRs e Units.
+- **7 grupos:** Ações, Small caps, FIIs, FIPs, ETFs, BDRs e Units.
 - **Índices de mercado:** Ibovespa, Nasdaq, Euro Stoxx 50 e Shanghai, com valor, variação e horário da última cotação.
 - **Cotações rápidas:** Dólar, Euro, Ouro, Brent, Bitcoin e S&P 500 em cards compactos no topo do hero, com variação colorida (alta, baixa ou estável).
 - **PT-BR e EN-US:** PT-BR é o padrão; o seletor no hero ativa o inglês, salva a preferência no navegador e formata valores/datas no locale escolhido.
 - **Busca de ativos:** busca por ticker ou nome em toda a B3; o resultado pode ser favoritado e abre o mesmo modal de gráfico, carregando o histórico sob demanda para ativos fora do top 10.
 - **Carteira:** watchlist e posições com quantidade e preço médio, resultado em R$ e %, peso de cada ativo, export/import JSON e link compartilhável. A estrela nas tabelas, na busca e no gráfico adiciona ativos à watchlist. Tudo fica no `localStorage`, sem conta ou servidor.
+- **Cripto:** BTC, ETH, SOL, XRP, ADA, DOGE, AVAX e LINK em cards com preço, variação e sparkline; clique abre o gráfico com períodos.
 - **Gráficos:** cada índice em destaque e cada ativo das tabelas traz um mini gráfico; no gráfico expandido, alterne entre 1M, 6M, YTD, 1A e 5A, com mínimo, máximo, variação do período e linha de referência que mostra data, valor e variação no ponto.
 - **Feriados da B3:** o snapshot marca `b3Closed` pelo horário do Ibovespa; quando a B3 não abre, o site mostra o último pregão e mantém os índices que operaram.
 - **Altas e Baixas:** uma aba para cada direção, com top 10 por variação do dia.
@@ -39,8 +40,8 @@ flowchart LR
   cron["GitHub Actions<br/>seg-sex 10:05-18:05 BRT"] --> runner["Runner Ubuntu"]
   runner --> test["go test ./..."]
   runner --> crawler["stckcraw -dashboard"]
-  crawler -->|12 requisições| brapi["brapi.dev"]
-  crawler -->|10 requisições| yahoo["Yahoo Finance"]
+  crawler -->|13 requisições| brapi["brapi.dev"]
+  crawler -->|18 requisições| yahoo["Yahoo Finance"]
   crawler --> json["docs/data/latest.json"]
   json --> artifact["Artifact docs/"]
   artifact --> pages["GitHub Pages"]
@@ -49,7 +50,7 @@ flowchart LR
   user -.->|snapshot velho| brapi
 ```
 
-O crawler consulta a brapi **12 vezes por execução**: 6 tipos × 2 direções (`desc` para altas e `asc` para baixas). Também consulta a Yahoo Finance **10 vezes** para os índices e as cotações rápidas e em **lotes de até 20 símbolos** para o histórico dos ativos, usando `range=1mo&interval=1d`. O resultado é normalizado, os tickers fracionários são descartados e um único `latest.json` alimenta os cards de índices, as cotações compactas e as abas de altas/baixas.
+O crawler consulta a brapi **13 vezes por execução**: 6 tipos × 2 direções (`desc` para altas e `asc` para baixas) mais 1 request para o recorte de Small caps. Também consulta a Yahoo Finance **18 vezes** para os índices, as cotações rápidas e os cards de cripto, e em **lotes de até 20 símbolos** para o histórico dos ativos, usando `range=1mo&interval=1d`. O resultado é normalizado, os tickers fracionários são descartados e um único `latest.json` alimenta os cards de índices, as cotações compactas e as abas de altas/baixas.
 
 A busca consulta `GET /quote/list?search=...` na brapi. Para ativos fora do snapshot, o histórico do gráfico é carregado sob demanda pelo endpoint `/history` do Worker Cloudflare, que usa Yahoo Spark e cache de borda. Localmente, rode `cd cloudflare && npx wrangler dev --port 8787` junto com o site.
 
@@ -306,9 +307,10 @@ O import faz união por ticker: ativos novos entram como watchlist ou posição;
 | Item | Situação |
 |---|---|
 | Fonte | brapi.dev (B3) + Yahoo Finance (índices e cotações), sem autenticação |
-| Cobertura | B3: Ações, FIIs, FIPs, ETFs, BDRs e Units |
+| Cobertura | B3: Ações, Small caps, FIIs, FIPs, ETFs, BDRs e Units + 8 criptos |
 | Índices | Ibovespa (`^BVSP`), Nasdaq (`^IXIC`), Euro Stoxx 50 (`^STOXX50E`) e Shanghai (`000001.SS`) |
 | Cotações rápidas | Dólar (`BRL=X`), Euro (`EURBRL=X`), Ouro (`GC=F`), Brent (`BZ=F`), Bitcoin (`BTC-USD`) e S&P 500 (`^GSPC`) |
+| Cripto | lista curada via Yahoo: BTC, ETH, SOL, XRP, ADA, DOGE, AVAX e LINK |
 | Horário dos índices | cada card mostra a última cotação no fuso da bolsa |
 | Gráficos | histórico de preços em 1M/6M/YTD/1A/5A, em SVG nativo e sem biblioteca externa, com linha de referência interativa; 5A usa candles semanais |
 | Histórico dos ativos | snapshot com 1 mês; períodos maiores via Worker `/history?range=...`; ativos sem série ficam sem gráfico |
@@ -317,8 +319,9 @@ O import faz união por ticker: ativos novos entram como watchlist ou posição;
 | Volume | aproximado (`preço × quantidade`) |
 | Nasdaq/NYSE no CSV legado | não implementados |
 | Tickers fracionários | descartados |
+| Small caps | recorte por market cap (R$ 50 mi–R$ 5 bi), ordenado por variação |
 | Feriados B3 | o workflow roda, marca `b3Closed` e mantém o último pregão da B3; os índices abertos seguem atualizando |
-| Rate limit brapi | 20 req/min; usamos 12 por execução |
+| Rate limit brapi | 20 req/min; usamos 13 por execução |
 | Fallback do navegador | consulta a brapi quando o snapshot tem mais de 35 min; offline usa o último snapshot em `localStorage` |
 | Fallback de índices | a Yahoo não expõe CORS; o navegador mantém os índices do último snapshot |
 | Busca | brapi `/quote/list?search=...`, sem token; histórico por período via Worker `/history` |

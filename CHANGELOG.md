@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `5xx` failures, and the error state offers a retry action.
 - Hourly `healthcheck` workflow probing the Worker health, the history endpoint,
   snapshot histories and the public site.
+- `Small caps` dashboard group, filtered to companies between R$ 50 million and
+  R$ 5 billion in market cap and ranked by daily change.
+- Crypto cards for BTC, ETH, SOL, XRP, ADA, DOGE, AVAX and LINK, with price,
+  change, sparkline and period charts.
+
+### Changed
+
+- Asset tables now sit inside a single `Ativos` panel matching the crypto section.
+- Highlight cards now sit inside a `Destaques` panel matching the crypto and asset sections.
+- Index cards now sit inside an `Índices` panel matching the other sections.
 
 ### Fixed
 

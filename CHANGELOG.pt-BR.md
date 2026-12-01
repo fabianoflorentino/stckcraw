@@ -14,6 +14,19 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
   rede, `429` e `5xx`, e o estado de erro oferece uma ação de retry.
 - Workflow `healthcheck` de hora em hora verificando o health do Worker, o
   endpoint de histórico, os históricos do snapshot e o site público.
+- Grupo `Small caps` no dashboard, com empresas entre R$ 50 milhões e R$ 5
+  bilhões de market cap, ordenadas pela variação do dia.
+- Cards de cripto para BTC, ETH, SOL, XRP, ADA, DOGE, AVAX e LINK, com preço,
+  variação, sparkline e gráfico por período.
+
+### Alterado
+
+- As tabelas de ativos agora ficam dentro de um painel `Ativos`, no mesmo estilo
+  da seção Cripto.
+- Os cards de destaque agora ficam dentro de um painel `Destaques`, no mesmo
+  estilo das seções Cripto e Ativos.
+- Os cards de índices agora ficam dentro de um painel `Índices`, no mesmo estilo
+  das demais seções.
 
 ### Corrigido
 

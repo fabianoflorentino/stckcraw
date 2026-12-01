@@ -26,6 +26,7 @@ type ListRequest struct {
 	SubType   string
 	Limit     int
 	SortOrder string
+	SortBy    string
 }
 
 // Asset is one row returned by /quote/list.
@@ -103,7 +104,7 @@ func NewClient(opts ...Option) (*Client, error) {
 	return client, nil
 }
 
-// Top returns assets ordered by daily change, descending.
+// Top returns assets ordered by the requested sort field.
 func (c *Client) Top(ctx context.Context, req ListRequest) ([]Asset, error) {
 	if strings.TrimSpace(req.Type) == "" {
 		return nil, errors.New("type is required")
@@ -122,8 +123,13 @@ func (c *Client) Top(ctx context.Context, req ListRequest) ([]Asset, error) {
 		return nil, fmt.Errorf("invalid sort order %q: want asc or desc", sortOrder)
 	}
 
+	sortBy := strings.TrimSpace(req.SortBy)
+	if sortBy == "" {
+		sortBy = "change"
+	}
+
 	query := url.Values{}
-	query.Set("sortBy", "change")
+	query.Set("sortBy", sortBy)
 	query.Set("sortOrder", sortOrder)
 	query.Set("limit", strconv.Itoa(limit))
 	query.Set("type", req.Type)

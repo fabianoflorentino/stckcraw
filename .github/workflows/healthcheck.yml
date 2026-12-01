@@ -90,6 +90,18 @@ jobs:
                   f"snapshot histories unhealthy: {len(with_history)}/{len(items)}"
               )
           print(f"snapshot histories ok: {len(with_history)}/{len(items)}")
+
+          crypto = snapshot.get("crypto") or []
+          healthy_crypto = [
+              quote
+              for quote in crypto
+              if quote.get("price") and not quote.get("error")
+          ]
+          if len(healthy_crypto) < 4:
+              raise SystemExit(
+                  f"snapshot crypto unhealthy: {len(healthy_crypto)}/{len(crypto)}"
+              )
+          print(f"snapshot crypto ok: {len(healthy_crypto)}/{len(crypto)}")
           PY
 
       - name: Check public site

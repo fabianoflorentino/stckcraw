@@ -51,8 +51,11 @@ const LIVE_GROUPS = [
   { key: "unit", label: "Units", type: "stock", subType: "unit" },
 ];
 const groupsEl = document.getElementById("groups");
+const assetsPanelEl = document.getElementById("assets");
 const highlightsEl = document.getElementById("highlights");
+const highlightsPanelEl = document.getElementById("highlights-panel");
 const indicesEl = document.getElementById("indices");
+const indicesPanelEl = document.getElementById("indices-panel");
 const statusEl = document.getElementById("status");
 const offlineBannerEl = document.getElementById("offline-banner");
 const refreshEl = document.getElementById("refresh");
@@ -68,6 +71,8 @@ const searchToggleEl = document.getElementById("search-toggle");
 const searchInputEl = document.getElementById("asset-search");
 const searchResultsEl = document.getElementById("search-results");
 const tickerStripEl = document.getElementById("ticker-strip");
+const cryptoEl = document.getElementById("crypto");
+const cryptoGridEl = document.getElementById("crypto-grid");
 const walletEl = document.getElementById("wallet");
 const walletSummaryEl = document.getElementById("wallet-summary");
 const walletStatusEl = document.getElementById("wallet-status");
@@ -239,6 +244,7 @@ function setLanguage(lang) {
 
   if (lastSnapshot) {
     renderIndices(lastSnapshot.indices || []);
+    renderCrypto(lastSnapshot.crypto || []);
     renderActiveGroups();
     updateStatus(lastSnapshot);
   } else {
@@ -356,6 +362,13 @@ function formatQuotePrice(index) {
   }
 
   return points.format(index.price);
+}
+
+function formatChartPrice(index, value) {
+  if (String(index.key || "").startsWith("crypto-") && index.currency === "USD") {
+    return Number.isFinite(value) ? usd.format(value) : "—";
+  }
+  return formatPoints(value);
 }
 
 function formatDate(value) {
@@ -618,7 +631,7 @@ function setupChartHover(canvas, points, index, period = DEFAULT_CHART_PERIOD) {
     dot.style.top = `${dotY}px`;
 
     dateEl.textContent = formatChartHoverDate(nearest.date, index.timezone, period);
-    valueEl.textContent = formatPoints(close);
+    valueEl.textContent = formatChartPrice(index, close);
     changeEl.textContent = formatPercent(change);
     changeEl.className = `chart-hover-change ${tone}`;
 
@@ -848,11 +861,11 @@ function renderChart(index) {
   const summary = document.createElement("div");
   summary.className = "chart-summary";
   summary.append(
-    chartStat(t("chartLast"), formatPoints(index.price)),
+    chartStat(t("chartLast"), formatChartPrice(index, index.price)),
     chartStat(t("chartDayChange"), formatPercent(index.change), changeTone(index.change)),
     chartStat(t("chartPeriodChange"), formatPercent(change), changeTone(change)),
-    chartStat(t("chartMin"), formatPoints(Math.min(...closes))),
-    chartStat(t("chartMax"), formatPoints(Math.max(...closes))),
+    chartStat(t("chartMin"), formatChartPrice(index, Math.min(...closes))),
+    chartStat(t("chartMax"), formatChartPrice(index, Math.max(...closes))),
   );
 
   const canvas = document.createElement("div");
@@ -1027,6 +1040,7 @@ function closeChart() {
 
 const GROUP_LABEL_KEYS = {
   acoes: "groupStocks",
+  small: "groupSmallCaps",
   fii: "groupREITs",
   fip: "groupFIPs",
   etf: "groupETFs",
@@ -1510,7 +1524,7 @@ function formatIndexTime(index) {
   }
 }
 
-function renderIndexCard(index, position) {
+function renderIndexCard(index, position, valueFormatter = formatPoints) {
   const card = document.createElement("article");
   card.className = "index-card";
   card.style.setProperty("--i", String(position));
@@ -1521,7 +1535,7 @@ function renderIndexCard(index, position) {
 
   const tone = index.error ? "neutral" : changeTone(index.change);
   const label = indexLabel(index);
-  const value = index.error ? "—" : formatPoints(index.price);
+  const value = index.error ? "—" : valueFormatter(index.price);
   const change = index.error ? t("indexUnavailable") : formatPercent(index.change);
   const meta = index.error || formatIndexTime(index);
   const chartPoints = indexChartPoints(index);
@@ -1599,6 +1613,9 @@ function renderIndices(indices) {
   if (!Array.isArray(indices) || indices.length === 0) {
     indicesEl.replaceChildren();
     indicesEl.hidden = true;
+    if (indicesPanelEl) {
+      indicesPanelEl.hidden = true;
+    }
     renderTickerStrip([]);
     return;
   }
@@ -1618,11 +1635,37 @@ function renderIndices(indices) {
   if (major.length === 0) {
     indicesEl.replaceChildren();
     indicesEl.hidden = true;
+    if (indicesPanelEl) {
+      indicesPanelEl.hidden = true;
+    }
     return;
   }
 
   indicesEl.hidden = false;
+  if (indicesPanelEl) {
+    indicesPanelEl.hidden = false;
+  }
   indicesEl.replaceChildren(...major.map((index, position) => renderIndexCard(index, position)));
+}
+
+function renderCrypto(crypto) {
+  if (!cryptoEl || !cryptoGridEl) {
+    return;
+  }
+
+  if (!Array.isArray(crypto) || crypto.length === 0) {
+    cryptoEl.hidden = true;
+    cryptoGridEl.replaceChildren();
+    return;
+  }
+
+  cryptoEl.hidden = false;
+  cryptoGridEl.replaceChildren(...crypto.map((quote, position) => {
+    const card = renderIndexCard(quote, position, (value) => formatQuotePrice({ price: value, currency: quote.currency }));
+    card.classList.add("crypto-card");
+    card.title = [t("openChartTitle"), formatIndexTime(quote)].filter(Boolean).join(" · ");
+    return card;
+  }));
 }
 
 function renderHighlights(groups, mode) {
@@ -1724,6 +1767,11 @@ function assetChart(item) {
 }
 
 function findChartRecord(key) {
+  const cryptoRecord = (lastSnapshot?.crypto || []).find((item) => item.key === key);
+  if (cryptoRecord) {
+    return cryptoRecord;
+  }
+
   const indexRecord = (lastSnapshot?.indices || []).find((item) => item.key === key);
   if (indexRecord) {
     return indexRecord;
@@ -3118,6 +3166,12 @@ function renderActiveGroups() {
   }
   highlightsEl.hidden = isWallet;
   groupsEl.hidden = isWallet;
+  if (highlightsPanelEl) {
+    highlightsPanelEl.hidden = isWallet;
+  }
+  if (assetsPanelEl) {
+    assetsPanelEl.hidden = isWallet;
+  }
 
   if (isWallet) {
     modeDescriptionEl.textContent = modeDescription("wallet");
@@ -3183,6 +3237,7 @@ function render(snapshot) {
   lastSnapshot = snapshot;
   saveCachedSnapshot(snapshot);
   renderIndices(snapshot.indices || []);
+  renderCrypto(snapshot.crypto || []);
   renderActiveGroups();
   updateStatus(snapshot);
   refreshActiveChart();

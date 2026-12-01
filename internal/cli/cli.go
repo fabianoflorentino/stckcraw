@@ -53,6 +53,8 @@ type options struct {
 	yahooBaseURL       string
 	indicesFallbackURL string
 	historyFallbackURL string
+	smallCaps          bool
+	noCrypto           bool
 	noIndices          bool
 }
 
@@ -120,6 +122,8 @@ func parse(args []string, stderr io.Writer) (options, error) {
 		yahooBaseURL       = flags.String("yahoo-base-url", marketindex.DefaultBaseURL, "Yahoo Finance index API base URL")
 		indicesFallbackURL = flags.String("indices-fallback-url", "https://stckcraw.fabianoflorentino.workers.dev/data/latest.json", "last known-good snapshot used when Yahoo rate-limits")
 		historyFallbackURL = flags.String("history-fallback-url", "https://stckcraw-dispatch.fabianoflorentino.workers.dev/history", "Worker history endpoint used when Yahoo Spark is unavailable")
+		smallCaps          = flags.Bool("small-caps", true, "include a Small caps group filtered by market cap")
+		noCrypto           = flags.Bool("no-crypto", false, "skip crypto cards")
 		noIndices          = flags.Bool("no-indices", false, "skip market index cards")
 	)
 
@@ -202,6 +206,8 @@ func parse(args []string, stderr io.Writer) (options, error) {
 			yahooBaseURL:       *yahooBaseURL,
 			indicesFallbackURL: *indicesFallbackURL,
 			historyFallbackURL: *historyFallbackURL,
+			smallCaps:          *smallCaps,
+			noCrypto:           *noCrypto,
 			noIndices:          *noIndices,
 		}, nil
 	}
@@ -356,6 +362,9 @@ func runDashboard(ctx context.Context, opts options, stdout, stderr io.Writer) e
 	}
 
 	builderOpts := []dashboard.Option{dashboard.WithLimit(opts.dashboardLimit)}
+	if opts.smallCaps {
+		builderOpts = append(builderOpts, dashboard.WithSmallCaps(dashboard.SmallCapsConfig{}))
+	}
 	indexOpts := []marketindex.Option{
 		marketindex.WithBaseURL(opts.yahooBaseURL),
 		marketindex.WithHTTPClient(&http.Client{Timeout: opts.requestTimeout}),
@@ -394,6 +403,15 @@ func runDashboard(ctx context.Context, opts options, stdout, stderr io.Writer) e
 	snapshot, err := builder.Build(ctx)
 	if err != nil {
 		return fmt.Errorf("build dashboard: %w", err)
+	}
+
+	if !opts.noCrypto {
+		crypto, cryptoErr := indexClient.FetchAll(ctx, marketindex.DefaultCrypto())
+		if cryptoErr != nil {
+			writeFormat(stderr, "warn cripto indisponível: %v\n", cryptoErr)
+		} else {
+			snapshot.Crypto = crypto
+		}
 	}
 
 	path := filepath.Join(opts.outDir, "latest.json")

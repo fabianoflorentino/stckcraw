@@ -180,3 +180,30 @@ func TestGroups(t *testing.T) {
 		seen[group.Key] = struct{}{}
 	}
 }
+
+func TestTopUsesRequestedSortBy(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("sortBy"); got != "market_cap_basic" {
+			t.Errorf("sortBy = %q, want market_cap_basic", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"stocks":[]}`)
+	}))
+	defer server.Close()
+
+	client, err := brapi.NewClient(brapi.WithBaseURL(server.URL))
+	if err != nil {
+		t.Fatalf("NewClient() error = %v", err)
+	}
+	if _, err := client.Top(context.Background(), brapi.ListRequest{
+		Type:      "stock",
+		SubType:   "stock",
+		Limit:     10,
+		SortOrder: "asc",
+		SortBy:    "market_cap_basic",
+	}); err != nil {
+		t.Fatalf("Top() error = %v", err)
+	}
+}

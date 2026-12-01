@@ -3,6 +3,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,9 +17,12 @@ import (
 )
 
 const (
-	defaultLimit  = 10
-	overFetchRate = 5
-	b3IndexKey    = "ibovespa"
+	defaultLimit              = 10
+	overFetchRate             = 5
+	b3IndexKey                = "ibovespa"
+	smallCapsFetchLimit       = 1000
+	defaultSmallCapsMinMarket = 50_000_000
+	defaultSmallCapsMaxMarket = 5_000_000_000
 )
 
 // TopFetcher fetches ranked assets for one brapi query.
@@ -65,6 +69,7 @@ type Snapshot struct {
 	Groups      []Group             `json:"groups"`
 	Lows        []Group             `json:"lows"`
 	Indices     []marketindex.Quote `json:"indices"`
+	Crypto      []marketindex.Quote `json:"crypto,omitempty"`
 	// B3AsOf is the Ibovespa timestamp, used as the last B3 session marker.
 	B3AsOf time.Time `json:"b3AsOf"`
 	// B3Closed reports that the last B3 session is from an earlier UTC day,
@@ -78,9 +83,16 @@ type Builder struct {
 	indexFetcher   IndexFetcher
 	historyFetcher HistoryFetcher
 	groups         []brapi.Group
+	smallCaps      *SmallCapsConfig
 	indices        []marketindex.Definition
 	limit          int
 	now            func() time.Time
+}
+
+// SmallCapsConfig controls the market-cap window for the Small caps group.
+type SmallCapsConfig struct {
+	MinMarketCap float64
+	MaxMarketCap float64
 }
 
 // Option configures a Builder.
@@ -93,6 +105,23 @@ func WithLimit(limit int) Option {
 			return fmt.Errorf("limit must be positive, got %d", limit)
 		}
 		b.limit = limit
+		return nil
+	}
+}
+
+// WithSmallCaps adds a Small caps group filtered by market cap.
+func WithSmallCaps(config SmallCapsConfig) Option {
+	return func(b *Builder) error {
+		if config.MinMarketCap <= 0 {
+			config.MinMarketCap = defaultSmallCapsMinMarket
+		}
+		if config.MaxMarketCap <= 0 {
+			config.MaxMarketCap = defaultSmallCapsMaxMarket
+		}
+		if config.MinMarketCap >= config.MaxMarketCap {
+			return fmt.Errorf("small caps min market cap %v must be lower than max %v", config.MinMarketCap, config.MaxMarketCap)
+		}
+		b.smallCaps = &config
 		return nil
 	}
 }
@@ -237,6 +266,12 @@ func (b *Builder) Build(ctx context.Context) (Snapshot, error) {
 		return snapshot, fmt.Errorf("all dashboard groups failed: %w", errors.Join(failures...))
 	}
 
+	if b.smallCaps != nil {
+		if err := b.attachSmallCaps(ctx, &snapshot); err != nil {
+			return snapshot, err
+		}
+	}
+
 	if b.historyFetcher != nil {
 		if err := b.attachHistories(ctx, &snapshot); err != nil {
 			return snapshot, err
@@ -253,6 +288,49 @@ func (b *Builder) Build(ctx context.Context) (Snapshot, error) {
 	}
 
 	return snapshot, nil
+}
+
+func (b *Builder) attachSmallCaps(ctx context.Context, snapshot *Snapshot) error {
+	group := brapi.Group{Key: "small", Label: "Small caps", Type: "stock", SubType: "stock"}
+	assets, err := b.fetcher.Top(ctx, brapi.ListRequest{
+		Type:      group.Type,
+		SubType:   group.SubType,
+		Limit:     smallCapsFetchLimit,
+		SortOrder: "asc",
+		SortBy:    "market_cap_basic",
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		snapshot.Groups = append(snapshot.Groups, b.groupResult(group, nil, err))
+		snapshot.Lows = append(snapshot.Lows, b.groupResult(group, nil, err))
+		return nil
+	}
+
+	filtered := make([]brapi.Asset, 0, len(assets))
+	for _, asset := range assets {
+		if isFractional(asset.Symbol) || asset.MarketCap == nil {
+			continue
+		}
+		if *asset.MarketCap < b.smallCaps.MinMarketCap || *asset.MarketCap > b.smallCaps.MaxMarketCap {
+			continue
+		}
+		filtered = append(filtered, asset)
+	}
+
+	highs := slices.Clone(filtered)
+	lows := slices.Clone(filtered)
+	slices.SortFunc(highs, func(a, b brapi.Asset) int {
+		return cmp.Compare(b.Change, a.Change)
+	})
+	slices.SortFunc(lows, func(a, b brapi.Asset) int {
+		return cmp.Compare(a.Change, b.Change)
+	})
+
+	snapshot.Groups = append(snapshot.Groups, b.groupResult(group, highs, nil))
+	snapshot.Lows = append(snapshot.Lows, b.groupResult(group, lows, nil))
+	return nil
 }
 
 func (b *Builder) attachHistories(ctx context.Context, snapshot *Snapshot) error {

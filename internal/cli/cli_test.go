@@ -227,11 +227,14 @@ func TestRunDashboardEndToEnd(t *testing.T) {
 	if snapshot.Source != "brapi.dev" {
 		t.Errorf("source = %q", snapshot.Source)
 	}
-	if len(snapshot.Groups) != 6 {
-		t.Fatalf("groups = %d, want 6", len(snapshot.Groups))
+	if len(snapshot.Groups) != 7 {
+		t.Fatalf("groups = %d, want 7", len(snapshot.Groups))
 	}
-	if len(snapshot.Lows) != 6 {
-		t.Fatalf("lows = %d, want 6", len(snapshot.Lows))
+	if len(snapshot.Lows) != 7 {
+		t.Fatalf("lows = %d, want 7", len(snapshot.Lows))
+	}
+	if snapshot.Groups[6].Key != "small" || snapshot.Groups[6].Label != "Small caps" {
+		t.Errorf("small caps group = %+v", snapshot.Groups[6])
 	}
 	if len(snapshot.Groups[0].Items) != 1 || snapshot.Groups[0].Items[0].Symbol != "PETR4" {
 		t.Errorf("unexpected first group: %+v", snapshot.Groups[0])
@@ -241,6 +244,9 @@ func TestRunDashboardEndToEnd(t *testing.T) {
 	}
 	if len(snapshot.Indices) != 10 {
 		t.Fatalf("indices = %d, want 10", len(snapshot.Indices))
+	}
+	if len(snapshot.Crypto) != 8 {
+		t.Fatalf("crypto = %d, want 8", len(snapshot.Crypto))
 	}
 	compact := 0
 	for _, index := range snapshot.Indices {
@@ -260,10 +266,10 @@ func TestRunDashboardEndToEnd(t *testing.T) {
 	if len(snapshot.Groups[0].Items[0].History) != 2 || snapshot.Groups[0].Items[0].History[1].Close != 38.5 {
 		t.Errorf("unexpected first asset history: %+v", snapshot.Groups[0].Items[0].History)
 	}
-	if got := requests.Load(); got != 12 {
-		t.Errorf("requests = %d, want 12", got)
+	if got := requests.Load(); got != 13 {
+		t.Errorf("requests = %d, want 13", got)
 	}
-	if !strings.Contains(stdout.String(), "6 altas, 6 baixas") {
+	if !strings.Contains(stdout.String(), "7 altas, 7 baixas") {
 		t.Errorf("stdout = %q", stdout.String())
 	}
 }

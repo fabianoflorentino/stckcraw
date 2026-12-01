@@ -20,13 +20,13 @@ flowchart LR
   user["Usuário"] --> pages["GitHub Pages"]
   pages --> data["docs/data/latest.json"]
   actions["GitHub Actions"] --> crawler["stckcraw -dashboard"]
-  crawler -->|12 requisições| brapi["brapi.dev"]
-  crawler -->|4 + até 6 lotes| yahoo["Yahoo Finance"]
+  crawler -->|13 requisições| brapi["brapi.dev"]
+  crawler -->|18 + lotes de histórico| yahoo["Yahoo Finance"]
   crawler --> data
   actions -->|artifact docs/| pages
   local["Docker Compose"] --> localCrawler["dashboard container"]
-  localCrawler -->|12 requisições| brapi
-  localCrawler -->|4 + até 6 lotes| yahoo
+  localCrawler -->|13 requisições| brapi
+  localCrawler -->|18 + lotes de histórico| yahoo
   localCrawler --> volume[("dashboard-data")]
   localWeb["web container"] --> volume
   localWeb --> browser["Navegador local"]
@@ -75,7 +75,7 @@ flowchart TD
   variants --> files["CSV por variante"]
   mode -->|sim| brapi["brapi.dev"]
   mode -->|sim| yahoo["Yahoo Finance"]
-  brapi --> groups["6 grupos x altas/baixas"]
+  brapi --> groups["6 grupos B3 + Small caps"]
   yahoo --> indices["4 índices de mercado"]
   yahoo --> histories["histórico dos ativos (lotes de 20)"]
   groups --> normalize["Filtra fracionários e normaliza"]
@@ -103,8 +103,12 @@ sequenceDiagram
     C->>B: GET /quote/list?type=...&sortOrder=...
     B-->>C: JSON com top N
   end
-  C->>Y: GET /v8/finance/chart (4 índices)
-  Y-->>C: Ibovespa, S&P 500, Euro Stoxx 50, Shanghai
+  C->>B: GET /quote/list?sortBy=market_cap_basic (Small caps)
+  B-->>C: universo para o recorte de market cap
+  C->>Y: GET /v8/finance/chart (4 índices + 6 cotações rápidas)
+  Y-->>C: Ibovespa, S&P 500, Euro Stoxx 50, Shanghai, dólar, ouro, Brent...
+  C->>Y: GET /v8/finance/chart (8 criptos)
+  Y-->>C: BTC, ETH, SOL, XRP, ADA, DOGE, AVAX e LINK
   C->>Y: GET /v7/finance/spark (lotes de até 20 ativos)
   Y-->>C: fechamentos diários dos ativos
   C->>C: filtra fracionários e calcula volume
@@ -301,7 +305,7 @@ O endpoint `/v7/finance/spark` devolve os fechamentos diários de vários símbo
 
 | Fonte | Prós | Contras |
 |---|---|---|
-| **brapi** | sem auth, tipos e subtipos da B3, 6 requests por direção, JSON simples | limite de 20 req/min, dados do dia |
+| **brapi** | sem auth, tipos e subtipos da B3, 6 requests por direção + 1 para Small caps, JSON simples | limite de 20 req/min, dados do dia |
 | TradingView scanner | mais colunas (1M, YTD, 1Y), B3 e EUA | endpoint não oficial, schema mais complexo |
 | InfoMoney/XP | dataset exato do site | WAF bloqueia IPs de datacenter e pode derrubar o cron |
 
@@ -320,6 +324,8 @@ O dashboard prioriza simplicidade operacional. O modo CSV mantém a fonte InfoMo
 - **Offline/PWA:** o service worker mantém o shell e o `latest.json` em cache. O snapshot é network-first; o último snapshot renderizado também vai para `localStorage` (até 7 dias), cobrindo recargas sem rede.
 - **Períodos do gráfico:** o snapshot mantém 1 mês para o carregamento inicial; 6M/YTD/1A/5A são buscados sob demanda no Worker `/history`, com cache por símbolo+período e 5A em candles semanais.
 - **Tabelas no mobile:** as colunas `#` e do ativo ficam fixas durante o scroll horizontal, mantendo o contexto do ticker.
+- **Small caps:** um request extra ordenado por `market_cap_basic` (limite 1000) alimenta um recorte de R$ 50 mi a R$ 5 bi, exibido como sétimo grupo e reaproveitando histórico, gráfico e favoritos.
+- **Cripto:** lista curada no Go (BTC, ETH, SOL, XRP, ADA, DOGE, AVAX, LINK) via Yahoo, exibida em cards separados; o gráfico usa o Worker como `kind=index` e os preços ficam em USD.
 - **Cloudflare Worker opcional:** um cron independente do GitHub chama `workflow_dispatch`; é a alternativa para manter o snapshot estático confiável sem depender do scheduler do GitHub.
 
 ## 12. Limitações e próximos passos
@@ -336,6 +342,8 @@ O dashboard prioriza simplicidade operacional. O modo CSV mantém a fonte InfoMo
 - O service worker exige HTTPS/localhost e uma primeira visita online para preencher o cache.
 - Dados offline podem estar desatualizados; o status marca snapshots com mais de 35 min.
 - Períodos acima de 1 mês exigem conexão com o Worker; o modo offline mantém o gráfico de 1 mês do snapshot.
+- O grupo Small caps depende do limite de 1000 itens do brapi e de um recorte fixo de market cap (R$ 50 mi–R$ 5 bi); empresas fora da faixa não entram.
+- A seção Cripto é uma lista fixa, não um ranking dinâmico por market cap; para top N automático seria necessário outra fonte, como CoinGecko.
 - O scheduler do GitHub é best effort; um gatilho externo via `workflow_dispatch` é o fallback.
 
 Possíveis evoluções:

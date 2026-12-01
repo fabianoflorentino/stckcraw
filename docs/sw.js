@@ -1,4 +1,4 @@
-const CACHE = "stckcraw-v6";
+const CACHE = "stckcraw-v19";
 const CACHE_PREFIX = "stckcraw-";
 const SHELL = [
   "./",
